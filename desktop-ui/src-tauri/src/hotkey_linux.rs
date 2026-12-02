@@ -1,19 +1,18 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Linux-only global hotkey detection via evdev with device grab.
+//! Linux-only global hotkey detection via evdev.
 //!
-//! Grabs physical keyboards exclusively and re-injects non-hotkey events
-//! through a uinput passthrough device. This works on both X11 and Wayland.
+//! Reads physical keyboards alongside the compositor, without grabbing them:
+//! every key, the hotkey included, still reaches apps straight from the
+//! kernel. Works on X11 and Wayland.
 
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, RwLock, mpsc as std_mpsc};
 use std::time::Duration;
 
-use evdev::{
-    AttributeSet, Device, EventType, InputEvent, KeyCode, RelativeAxisCode, uinput::VirtualDevice,
-};
-use tracing::{debug, error, info, warn};
+use evdev::{AttributeSet, Device, EventType, InputEvent, KeyCode, RelativeAxisCode};
+use tracing::{debug, info, warn};
 
 use lune_core::config::{ActivationMode, HotkeyConfig, Modifier};
 
@@ -34,11 +33,16 @@ pub struct LiveHotkeyConfig {
 
 #[derive(Clone)]
 struct HotkeySnapshot {
-    main_trigger: KeyCode,
-    main_mods: Vec<Modifier>,
-    cancel_trigger: KeyCode,
-    cancel_mods: Vec<Modifier>,
+    main: Binding,
+    cancel: Binding,
     mode: ActivationMode,
+}
+
+/// A trigger key and the exact modifiers that must be held with it.
+#[derive(Clone)]
+struct Binding {
+    trigger: KeyCode,
+    mods: Vec<Modifier>,
 }
 
 impl HotkeySnapshot {
@@ -52,10 +56,14 @@ impl HotkeySnapshot {
             KeyCode::KEY_RESERVED
         });
         Some(Self {
-            main_trigger,
-            main_mods: config.toggle_dictation.modifiers.clone(),
-            cancel_trigger,
-            cancel_mods: config.cancel_dictation.modifiers.clone(),
+            main: Binding {
+                trigger: main_trigger,
+                mods: config.toggle_dictation.modifiers.clone(),
+            },
+            cancel: Binding {
+                trigger: cancel_trigger,
+                mods: config.cancel_dictation.modifiers.clone(),
+            },
             mode,
         })
     }
@@ -114,7 +122,7 @@ impl HotkeyBackend for LiveHotkeyConfig {
 ///
 /// The listener thread runs for the process lifetime, so its join handle is
 /// deliberately dropped: there is no shutdown path that could use it, and the
-/// grab must outlive every caller.
+/// listener must outlive every caller.
 pub fn start(
     config: &HotkeyConfig,
     mode: ActivationMode,
@@ -139,7 +147,7 @@ const LISTENER_READY_TIMEOUT: Duration = Duration::from_secs(2);
 ///
 /// Waits for the listener to confirm it has devices rather than reporting
 /// success the moment the thread exists. A thread that spawns and then finds
-/// nothing to grab — the usual AppImage/tarball case before a reboot — would
+/// nothing it may read — the usual AppImage/tarball case before a reboot — would
 /// otherwise be indistinguishable from a working one: the caller skips the
 /// global-shortcut fallback, `HotkeyController::update` re-targets a listener
 /// that is not there and returns `Ok(())`, and every UI affordance reports a
@@ -162,7 +170,7 @@ fn spawn(live: Arc<LiveHotkeyConfig>, sink: HotkeySink) -> Option<std::thread::J
     match ready_rx.recv_timeout(LISTENER_READY_TIMEOUT) {
         Ok(true) => Some(handle),
         Ok(false) => {
-            warn!("evdev listener found no grabbable keyboard; falling back to global shortcuts");
+            warn!("evdev listener found no readable keyboard; falling back to global shortcuts");
             None
         }
         Err(std_mpsc::RecvTimeoutError::Disconnected) => {
@@ -171,11 +179,9 @@ fn spawn(live: Arc<LiveHotkeyConfig>, sink: HotkeySink) -> Option<std::thread::J
             );
             None
         }
-        // The thread is still inside `open_devices`, which grabs as it goes.
-        // Reporting failure here would register the global-shortcut fallback
-        // on top of a listener that is about to own every keyboard: one press
-        // would fire twice, and nothing can stop the orphan. A slow
-        // enumeration is the lesser problem, so adopt it.
+        // Still enumerating. Failing here would add the global-shortcut fallback
+        // beside a listener about to read every keyboard, so one press fires
+        // twice. A slow enumeration is the lesser problem, so adopt it.
         Err(std_mpsc::RecvTimeoutError::Timeout) => {
             warn!(
                 timeout_s = LISTENER_READY_TIMEOUT.as_secs(),
@@ -188,24 +194,8 @@ fn spawn(live: Arc<LiveHotkeyConfig>, sink: HotkeySink) -> Option<std::thread::J
 
 // ─── Listener core ───────────────────────────────────────────────────────────
 
-fn build_combo_mods(mods: &[Modifier]) -> PressedCodes {
-    let mut combo = PressedCodes::default();
-    for m in mods {
-        let (l, r) = modifier_keycodes(*m);
-        combo.insert(l);
-        combo.insert(r);
-    }
-    combo
-}
-
-/// How long the key stream must be quiet before a withheld modifier press is
-/// released to apps.
-///
-/// A deferred modifier is a bet that the next event completes the hotkey. The
-/// bet has to expire: reaching for the mouse with Ctrl held produces no key
-/// event at all, so an unbounded defer means Ctrl+click and Ctrl+scroll simply
-/// never receive their modifier. Long enough that a real chord still resolves
-/// through the fast path, short enough to feel instant.
+/// How long the listener waits for a key event before counting an idle tick.
+/// The sweep and the rescan are paced in these ticks.
 const IDLE_TICK: Duration = Duration::from_millis(90);
 
 /// Idle ticks between kernel-truth sweeps — roughly half a second of quiet.
@@ -218,10 +208,9 @@ const RESCAN_COOLDOWN_TICKS: u32 = 22;
 
 /// What a reader thread can tell the listener.
 enum DeviceEvent {
-    /// A raw event, and whether its device was successfully grabbed.
-    Input(InputEvent, bool),
+    Input(InputEvent),
     /// This node is no longer being read. The listener drops it so a rescan
-    /// will grab it again if it comes back — without this a keyboard that
+    /// will read it again if it comes back — without this a keyboard that
     /// sleeps, or a receiver that re-enumerates, is ignored until restart.
     Gone(PathBuf),
 }
@@ -230,12 +219,11 @@ enum DeviceEvent {
 struct ListenerIo {
     /// Nodes that currently have a reader thread.
     watched: std::collections::HashSet<PathBuf>,
-    /// Second, ungrabbed handles on the watched nodes. They are never read
+    /// Second handles on the watched nodes. They are never read
     /// from — they exist only to answer `EVIOCGKEY`, the kernel's record of
     /// which keys are physically held. That is the one source of truth the
     /// event stream cannot lie about, and `sweep` repairs drift against it.
     probes: Vec<(PathBuf, Device)>,
-    fwd: Forwarder<VirtualDevice>,
     /// Kept alive by the listener so the channel outlives every reader: with
     /// no keyboard attached the loop must keep ticking, not exit.
     tx: std_mpsc::Sender<DeviceEvent>,
@@ -243,31 +231,37 @@ struct ListenerIo {
 }
 
 fn open_devices() -> Option<ListenerIo> {
-    let passthrough = match build_passthrough_device() {
-        Ok(dev) => dev,
-        Err(e) => {
-            warn!(error = %e, "failed to create passthrough device; hotkey grab disabled");
-            return None;
-        }
-    };
-
     let (tx, rx) = std_mpsc::channel::<DeviceEvent>();
     let mut io = ListenerIo {
         watched: std::collections::HashSet::new(),
         probes: Vec::new(),
-        fwd: Forwarder::new(passthrough),
         tx,
         rx,
     };
     if attach_new_keyboards(&mut io) == 0 {
-        // Not fatal any more: a Bluetooth keyboard that pairs later, or one
-        // plugged in after launch, is picked up by the rescan.
+        if !input_rule_active() {
+            return None;
+        }
+        // A Bluetooth keyboard that pairs later, or one plugged in after
+        // launch, is picked up by the rescan.
         warn!("no accessible keyboard devices found; waiting for one to appear");
     }
     Some(io)
 }
 
-/// Grab every keyboard that has no reader thread yet. Returns how many were
+/// Whether the udev rule that lets this user read keyboards is in effect.
+///
+/// With no keyboard attached there is nothing to try reading, so this checks
+/// the other half of the same rule: write access to `/dev/uinput`. Opening it
+/// creates no device.
+fn input_rule_active() -> bool {
+    std::fs::OpenOptions::new()
+        .write(true)
+        .open("/dev/uinput")
+        .is_ok()
+}
+
+/// Start a reader for every keyboard that has none yet. Returns how many were
 /// added. Used for the initial attach and for every rescan, so a keyboard
 /// present at launch and one plugged in later take the same path.
 fn attach_new_keyboards(io: &mut ListenerIo) -> usize {
@@ -298,7 +292,7 @@ fn attach_new_keyboards(io: &mut ListenerIo) -> usize {
     added
 }
 
-/// Open the second, ungrabbed handle a node needs to answer `EVIOCGKEY`.
+/// Open the second handle a node needs to answer `EVIOCGKEY`.
 ///
 /// Worth reporting when it fails: without one, `physical_keys` has no truth to
 /// compare against and the sweep stands down entirely, so the drift repair is
@@ -371,16 +365,8 @@ fn run_listener(live: Arc<LiveHotkeyConfig>, sink: HotkeySink, ready: std_mpsc::
 
     let mut config_gen = live.generation();
     let mut snap = live.snapshot();
-    let mut combo_mod_codes = build_combo_mods(&snap.main_mods);
 
-    let mut state = HotkeyState::new(
-        snap.main_trigger,
-        snap.main_mods.clone(),
-        snap.cancel_trigger,
-        snap.cancel_mods.clone(),
-    );
-    let mut consumed = PressedCodes::default();
-    let mut deferred: Vec<InputEvent> = Vec::new();
+    let mut state = HotkeyState::new(snap.main.clone(), snap.cancel.clone());
 
     let mut idle_ticks: u32 = 0;
     let mut ticks_since_rescan: u32 = 0;
@@ -389,10 +375,10 @@ fn run_listener(live: Arc<LiveHotkeyConfig>, sink: HotkeySink, ready: std_mpsc::
     let mut node_sig = input_node_signature();
 
     loop {
-        let (raw, grabbed) = match io.rx.recv_timeout(IDLE_TICK) {
-            Ok(DeviceEvent::Input(raw, grabbed)) => {
+        let raw = match io.rx.recv_timeout(IDLE_TICK) {
+            Ok(DeviceEvent::Input(raw)) => {
                 idle_ticks = 0;
-                (raw, grabbed)
+                raw
             }
             Ok(DeviceEvent::Gone(path)) => {
                 info!(path = %path.display(), "keyboard detached");
@@ -414,22 +400,12 @@ fn run_listener(live: Arc<LiveHotkeyConfig>, sink: HotkeySink, ready: std_mpsc::
                     idle_ticks = 0;
                     sweep_soon = false;
                 }
-                if let Some(action) = on_idle(
-                    &mut io.fwd,
-                    &mut state,
-                    &mut consumed,
-                    &mut deferred,
-                    Probes {
-                        handles: &io.probes,
-                        watched: io.watched.len(),
-                    },
-                    snap.mode,
-                    due,
-                ) {
+                let probes = Probes {
+                    handles: &io.probes,
+                    watched: io.watched.len(),
+                };
+                if due && let Some(action) = sweep(&mut state, probes, snap.mode) {
                     sink.emit(action);
-                }
-                if io.fwd.sink_failed() {
-                    break;
                 }
 
                 // Cheap gate: only touch the filesystem once the cooldown has
@@ -461,153 +437,57 @@ fn run_listener(live: Arc<LiveHotkeyConfig>, sink: HotkeySink, ready: std_mpsc::
         if current_gen != config_gen {
             config_gen = current_gen;
             snap = live.snapshot();
-            combo_mod_codes = build_combo_mods(&snap.main_mods);
-            state.retarget(
-                snap.main_trigger,
-                snap.main_mods.clone(),
-                snap.cancel_trigger,
-                snap.cancel_mods.clone(),
-            );
+            state.retarget(snap.main.clone(), snap.cancel.clone());
         }
 
-        if let Some(action) = handle_event(
-            raw,
-            grabbed,
-            &mut state,
-            &mut io.fwd,
-            &mut consumed,
-            &mut deferred,
-            &combo_mod_codes,
-            snap.mode,
-        ) {
+        if let Some(action) = handle_event(raw, &mut state, snap.mode) {
             sink.emit(action);
         }
-        if io.fwd.sink_failed() {
-            break;
-        }
     }
-    if io.fwd.sink_failed() {
-        // Nothing can be written any more, so the synthetic releases below are
-        // a formality. What matters is dropping `io`: the reader threads lose
-        // their channel, return, and drop the `Device` handles — and closing
-        // those fds is what releases the grabs and gives the user a keyboard
-        // back.
-        error!(
-            "uinput passthrough is dead; releasing the keyboard grabs and stopping the listener"
-        );
-    }
-    io.fwd.release_all();
     info!("hotkey listener exiting");
 }
 
-/// Route one raw event from a keyboard: forward what apps must still see, and
-/// return the hotkey action it produced, if any.
-#[allow(clippy::too_many_arguments)]
-fn handle_event<S: KeySink>(
+/// The kernel's `KEY_CNT`: the size of evdev's `AttributeSet<KeyCode>`, which
+/// panics on a code at or past it.
+const KEY_CNT: u16 = 0x300;
+
+/// Feed one raw keyboard event to the state machine and return the hotkey
+/// action it produced, if any. Apps get the event from the kernel regardless.
+fn handle_event(
     raw: InputEvent,
-    grabbed: bool,
     state: &mut HotkeyState,
-    fwd: &mut Forwarder<S>,
-    consumed: &mut PressedCodes,
-    deferred: &mut Vec<InputEvent>,
-    combo_mod_codes: &PressedCodes,
     mode: ActivationMode,
 ) -> Option<HotkeyAction> {
-    if raw.event_type() != EventType::KEY {
-        if grabbed {
-            fwd.forward(raw);
-        }
+    // Auto-repeat (value 2) changes nothing about which keys are held.
+    if raw.event_type() != EventType::KEY || raw.value() == 2 || raw.code() >= KEY_CNT {
         return None;
     }
-
-    let code = KeyCode(raw.code());
-    let value = raw.value();
-
-    // Auto-repeat
-    if value == 2 {
-        if grabbed && !consumed.contains(code) && !combo_mod_codes.contains(code) {
-            fwd.forward(raw);
-        }
-        return None;
-    }
-
-    let pressed = value == 1;
-
-    // A device we could not grab still reaches its apps through the kernel, so
-    // it drives the state machine and nothing else.
-    if !grabbed {
-        return state.handle(code, pressed, mode);
-    }
-
-    process_grabbed_key(
-        raw,
-        code,
-        pressed,
-        state,
-        fwd,
-        consumed,
-        deferred,
-        combo_mod_codes,
-        mode,
-    )
-}
-/// Work done when the key stream falls quiet: resolve any withheld modifier
-/// press, and — once every `SWEEP_EVERY` ticks — repair drift against the
-/// kernel. Split out of the listener loop because both halves are only ever
-/// correct in the absence of pending events.
-fn on_idle<S: KeySink>(
-    fwd: &mut Forwarder<S>,
-    state: &mut HotkeyState,
-    consumed: &mut PressedCodes,
-    deferred: &mut Vec<InputEvent>,
-    probes: Probes<'_>,
-    mode: ActivationMode,
-    sweep_due: bool,
-) -> Option<HotkeyAction> {
-    // Nothing more is coming to complete a chord, so a withheld modifier press
-    // has to be delivered now rather than wait for a key event that may never
-    // arrive.
-    fwd.flush(deferred);
-    if !sweep_due {
-        return None;
-    }
-    sweep(fwd, state, consumed, probes, mode)
+    state.handle(KeyCode(raw.code()), raw.value() == 1, mode)
 }
 
-/// Reconcile what apps believe against what the kernel reports.
+/// Reconcile the state machine's pressed-key set against the kernel's.
 ///
 /// A key release can go missing for reasons this process never observes: a
-/// wireless keyboard that sleeps and re-enumerates mid-press, a uinput write
-/// that fails, a device node replaced underneath a reader thread. The cost is
-/// not a lost keystroke but a key wedged *down* in every application until the
-/// user restarts — and, on the state-machine side, a phantom pressed key that
-/// `extra_mods` reads as an unwanted modifier, so the hotkey silently stops
-/// matching. `EVIOCGKEY` knows the truth in both cases, which turns permanent
-/// corruption into drift that heals itself within half a second of quiet.
-fn sweep<S: KeySink>(
-    fwd: &mut Forwarder<S>,
+/// wireless keyboard that sleeps and re-enumerates mid-press, or a device node
+/// replaced underneath a reader thread. The phantom pressed key then reads as
+/// an unwanted modifier in `extra_mods`, so the hotkey silently stops
+/// matching, or a hold never ends. `EVIOCGKEY` knows the truth, which turns
+/// that into drift that heals within half a second of quiet.
+fn sweep(
     state: &mut HotkeyState,
-    consumed: &mut PressedCodes,
     probes: Probes<'_>,
     mode: ActivationMode,
 ) -> Option<HotkeyAction> {
-    // No kernel truth means no repair. `reconcile` cannot tell "the kernel says
-    // this key is up" from "nobody answered", so acting on a partial answer
-    // would release keys the user is still holding — the very damage the sweep
-    // exists to undo.
+    // An incomplete answer is not "every key is up": acting on it would end a
+    // hold the user is still pressing.
     let Some(physical) = probes.physical_keys() else {
         debug!("kernel key state unavailable; skipping this sweep");
         return None;
     };
-    let stray = fwd.reconcile(&physical);
-    if !stray.is_empty() {
-        warn!(?stray, "released keys the kernel reports as up");
-    }
-    consumed.retain(&physical);
     state.sync_pressed(&physical, mode)
 }
 
-/// The ungrabbed handles the sweep reads kernel truth from, carried together
+/// The handles the sweep reads kernel truth from, carried together
 /// with the number of keyboards they are supposed to cover. The two travel as
 /// one because an answer from only some of them is not an answer.
 #[derive(Clone, Copy)]
@@ -622,215 +502,20 @@ impl Probes<'_> {
     ///
     /// `None` when the answer would be incomplete — a watched node with no
     /// probe handle, or an `EVIOCGKEY` that failed. An incomplete answer is not
-    /// the same as "no keys are held": the caller synthesizes a release for
-    /// every key missing from this set, so a keyboard that silently contributes
-    /// nothing would have its held keys released under the user's fingers.
-    fn physical_keys(&self) -> Option<PressedCodes> {
+    /// the same as "no keys are held": the caller treats every key missing
+    /// from this set as released, so a keyboard that silently contributes
+    /// nothing would end a hold under the user's fingers.
+    fn physical_keys(&self) -> Option<AttributeSet<KeyCode>> {
         if self.handles.len() < self.watched {
             return None;
         }
-        let mut set = PressedCodes::default();
+        let mut set = AttributeSet::new();
         for (_, dev) in self.handles {
             for code in dev.get_key_state().ok()?.iter() {
                 set.insert(code);
             }
         }
         Some(set)
-    }
-}
-
-/// A destination for re-injected key events: the real uinput `VirtualDevice`
-/// in production, a recorder in tests. `false` means the event was not
-/// written.
-trait KeySink {
-    fn send_event(&mut self, event: InputEvent) -> bool;
-}
-
-impl KeySink for VirtualDevice {
-    fn send_event(&mut self, event: InputEvent) -> bool {
-        if let Err(e) = self.emit(&[event, InputEvent::new(EventType::SYNCHRONIZATION.0, 0, 0)]) {
-            // A dropped release is a key left down in every app. The idle sweep
-            // repairs it; this line is how we learn it happened at all.
-            warn!(
-                error = %e,
-                code = event.code(),
-                value = event.value(),
-                "passthrough write failed"
-            );
-            return false;
-        }
-        true
-    }
-}
-
-/// Consecutive failed passthrough writes that mean the uinput node itself is
-/// gone (ENODEV/EIO) rather than one event being dropped under load.
-const SINK_FAILURE_LIMIT: u32 = 10;
-
-/// Wraps the passthrough sink and tracks which key codes were forwarded as
-/// currently-down. This guards two invariants:
-///   1. A release is never swallowed for a key whose press we forwarded — that
-///      would strand the key down in apps (a stuck modifier).
-///   2. On listener exit, every still-down forwarded key gets a synthetic
-///      release, so a teardown mid-hold can't leave a key wedged.
-///   3. A sink that has stopped accepting writes is reported, so the listener
-///      can exit and let the reader threads drop their grabs. Grabbed
-///      keyboards deliver here alone: with the passthrough dead every key is
-///      swallowed in every app, and there is no keyboard left to kill the
-///      process with.
-struct Forwarder<S: KeySink> {
-    sink: S,
-    down: PressedCodes,
-    /// Failed writes since the last successful one.
-    failures: u32,
-}
-
-impl<S: KeySink> Forwarder<S> {
-    fn new(sink: S) -> Self {
-        Self {
-            sink,
-            down: PressedCodes::default(),
-            failures: 0,
-        }
-    }
-
-    /// Send through the sink, tracking the run of failures.
-    fn emit(&mut self, event: InputEvent) {
-        if self.sink.send_event(event) {
-            self.failures = 0;
-        } else {
-            self.failures = self.failures.saturating_add(1);
-        }
-    }
-
-    /// Whether the sink has failed often enough in a row to call it dead.
-    fn sink_failed(&self) -> bool {
-        self.failures >= SINK_FAILURE_LIMIT
-    }
-
-    /// Forward an event, recording key press/release in the forwarded-down set.
-    fn forward(&mut self, event: InputEvent) {
-        if event.event_type() == EventType::KEY {
-            let code = KeyCode(event.code());
-            match event.value() {
-                1 => self.down.insert(code),
-                0 => self.down.remove(code),
-                _ => {}
-            }
-        }
-        self.emit(event);
-    }
-
-    fn flush(&mut self, deferred: &mut Vec<InputEvent>) {
-        for ev in deferred.drain(..) {
-            self.forward(ev);
-        }
-    }
-
-    /// Whether a press for `code` was forwarded without a matching release.
-    fn is_down(&self, code: KeyCode) -> bool {
-        self.down.contains(code)
-    }
-
-    /// Release every key we told apps was down that the kernel says is up, and
-    /// report which ones. See `sweep` for why the two can disagree.
-    fn reconcile(&mut self, physical: &PressedCodes) -> Vec<KeyCode> {
-        let stray: Vec<KeyCode> = self
-            .down
-            .codes()
-            .into_iter()
-            .filter(|code| !physical.contains(*code))
-            .collect();
-        for code in &stray {
-            self.forward(InputEvent::new(EventType::KEY.0, code.code(), 0));
-        }
-        stray
-    }
-
-    /// Emit a synthetic release for every still-down forwarded key. Called on
-    /// listener exit so a teardown while keys are held can't strand them.
-    fn release_all(&mut self) {
-        for code in self.down.drain_codes() {
-            self.emit(InputEvent::new(EventType::KEY.0, code.code(), 0));
-        }
-    }
-}
-
-/// Handle one non-repeat key event from a grabbed device: drive the state
-/// machine and forward or swallow the raw event through `fwd`. Returns the
-/// action to dispatch, if any.
-#[allow(clippy::too_many_arguments)]
-fn process_grabbed_key<S: KeySink>(
-    raw: InputEvent,
-    code: KeyCode,
-    pressed: bool,
-    state: &mut HotkeyState,
-    fwd: &mut Forwarder<S>,
-    consumed: &mut PressedCodes,
-    deferred: &mut Vec<InputEvent>,
-    combo_mod_codes: &PressedCodes,
-    mode: ActivationMode,
-) -> Option<HotkeyAction> {
-    // Defer combo modifier presses. If the modifier press itself completes a
-    // hotkey (trigger key was already down), drop the deferred queue and
-    // dispatch the action instead of forwarding the modifier through to apps.
-    // Without this, the Start action is silently dropped and the next release
-    // emits a stray Stop.
-    if pressed && combo_mod_codes.contains(code) {
-        deferred.push(raw);
-        if let Some(action) = state.handle(code, pressed, mode) {
-            deferred.clear();
-            consumed.insert(code);
-            return Some(action);
-        }
-        return None;
-    }
-
-    match state.handle(code, pressed, mode) {
-        Some(HotkeyAction::Cancel) => {
-            fwd.flush(deferred);
-            fwd.forward(raw);
-            Some(HotkeyAction::Cancel)
-        }
-        Some(a) => {
-            deferred.clear();
-            if pressed {
-                consumed.insert(code);
-            } else {
-                consumed.remove(code);
-                // Keep apps balanced: if this key's press reached them, its
-                // release must too, or the action just stranded it down.
-                if fwd.is_down(code) {
-                    fwd.forward(raw);
-                }
-            }
-            Some(a)
-        }
-        None if !pressed && consumed.contains(code) => {
-            consumed.remove(code);
-            if fwd.is_down(code) {
-                fwd.forward(raw);
-            }
-            None
-        }
-        None if !pressed && combo_mod_codes.contains(code) => {
-            // Flush first: a press still sitting in `deferred` is this
-            // modifier's own (a bare tap), and apps need it before the release.
-            fwd.flush(deferred);
-            // A press that was dropped rather than forwarded — the combo
-            // completed on the trigger key and cleared the queue — left apps
-            // never seeing this modifier go down. Sending the release anyway
-            // cancels a modifier the focused app is legitimately holding.
-            if fwd.is_down(code) {
-                fwd.forward(raw);
-            }
-            None
-        }
-        None => {
-            fwd.flush(deferred);
-            fwd.forward(raw);
-            None
-        }
     }
 }
 
@@ -888,7 +573,7 @@ fn enumerate_keyboards() -> Vec<(PathBuf, Device)> {
                 keys.contains(KeyCode::KEY_ENTER),
                 is_pointer_node(dev),
             );
-            if !node_is_grabbable(typing, device_ident(dev), &pointer_idents) {
+            if !node_is_watchable(typing, device_ident(dev), &pointer_idents) {
                 debug!(name = ?dev.name(), path = %path.display(), "skipping non-typing-keyboard node");
                 return false;
             }
@@ -898,14 +583,14 @@ fn enumerate_keyboards() -> Vec<(PathBuf, Device)> {
         .collect()
 }
 
-/// Whether a node that looks like a typing keyboard should actually be grabbed.
+/// Whether a node that looks like a typing keyboard should actually be watched.
 ///
 /// A gaming mouse's keyboard interface advertises a full keyboard key map and
 /// carries no pointer bits of its own, so capabilities alone cannot tell the
 /// two apart — but its sibling pointer node can, because both nodes report the
-/// same vendor/product. Grabbing one is how a wireless mouse's own sleep/wake
-/// cycle ends up tearing down a keyboard grab at random.
-fn node_is_grabbable(
+/// same vendor/product. Watching one lets a mouse's macro keys drive the
+/// hotkey state machine.
+fn node_is_watchable(
     is_typing_keyboard: bool,
     ident: DeviceIdent,
     pointer_idents: &[DeviceIdent],
@@ -924,10 +609,10 @@ fn node_is_grabbable(
 /// unit-tested. The old filter accepted any device exposing `A`+`Space`, which
 /// also matched a QMK board's consumer-control node; requiring Shift+Enter
 /// rejects that. It cannot reject a gaming mouse's keyboard interface, which
-/// advertises the full key map — `node_is_grabbable` does that instead.
+/// advertises the full key map — `node_is_watchable` does that instead.
 ///
 /// A board that exposes two genuine typing nodes (a QMK keyboard's 6KRO and
-/// NKRO interfaces, say) is still grabbed on both, deliberately: the firmware
+/// NKRO interfaces, say) is still watched on both, deliberately: the firmware
 /// chooses between them at runtime, so watching only one drops keys.
 fn is_typing_keyboard_caps(
     has_a: bool,
@@ -941,21 +626,12 @@ fn is_typing_keyboard_caps(
 
 fn read_device(path: PathBuf, mut dev: Device, tx: std_mpsc::Sender<DeviceEvent>) {
     let name = dev.name().unwrap_or("unknown").to_string();
-    let grabbed = match dev.grab() {
-        Ok(()) => {
-            info!(name, "grabbed keyboard");
-            true
-        }
-        Err(e) => {
-            debug!(error = %e, name, "grab failed; observe-only");
-            false
-        }
-    };
+    info!(name, "watching keyboard");
     loop {
         match dev.fetch_events() {
             Ok(events) => {
                 for ev in events {
-                    if tx.send(DeviceEvent::Input(ev, grabbed)).is_err() {
+                    if tx.send(DeviceEvent::Input(ev)).is_err() {
                         // The listener is gone; there is nobody left to tell.
                         return;
                     }
@@ -968,51 +644,25 @@ fn read_device(path: PathBuf, mut dev: Device, tx: std_mpsc::Sender<DeviceEvent>
         }
     }
     // Hand the node back, so the same keyboard returning — or a replacement on
-    // the same path — is grabbed again instead of ignored until restart.
+    // the same path — is read again instead of ignored until restart.
     let _ = tx.send(DeviceEvent::Gone(path));
-}
-
-fn build_passthrough_device() -> Result<VirtualDevice, String> {
-    let mut keys = AttributeSet::<KeyCode>::new();
-    for i in 1u16..768 {
-        keys.insert(KeyCode(i));
-    }
-    let dev = VirtualDevice::builder()
-        .map_err(|e| format!("passthrough builder: {e}"))?
-        .name("lune-voice-passthrough")
-        .with_keys(&keys)
-        .map_err(|e| format!("passthrough with_keys: {e}"))?
-        .build()
-        .map_err(|e| format!("passthrough build: {e}"))?;
-    std::thread::sleep(std::time::Duration::from_millis(200));
-    debug!("passthrough virtual keyboard ready");
-    Ok(dev)
 }
 
 // ─── Hotkey state machine ────────────────────────────────────────────────────
 
 struct HotkeyState {
-    pressed: PressedCodes,
-    main_trigger: KeyCode,
-    main_mods: Vec<Modifier>,
-    cancel_trigger: KeyCode,
-    cancel_mods: Vec<Modifier>,
+    pressed: AttributeSet<KeyCode>,
+    main: Binding,
+    cancel: Binding,
     hold_active: bool,
 }
 
 impl HotkeyState {
-    fn new(
-        main_trigger: KeyCode,
-        main_mods: Vec<Modifier>,
-        cancel_trigger: KeyCode,
-        cancel_mods: Vec<Modifier>,
-    ) -> Self {
+    fn new(main: Binding, cancel: Binding) -> Self {
         Self {
-            pressed: PressedCodes::default(),
-            main_trigger,
-            main_mods,
-            cancel_trigger,
-            cancel_mods,
+            pressed: AttributeSet::new(),
+            main,
+            cancel,
             hold_active: false,
         }
     }
@@ -1020,17 +670,9 @@ impl HotkeyState {
     /// Swap key/modifier targets in place, preserving the physical
     /// pressed-key set. `hold_active` resets — a hold in progress under the
     /// old combo must not emit a Stop for the new one.
-    fn retarget(
-        &mut self,
-        main_trigger: KeyCode,
-        main_mods: Vec<Modifier>,
-        cancel_trigger: KeyCode,
-        cancel_mods: Vec<Modifier>,
-    ) {
-        self.main_trigger = main_trigger;
-        self.main_mods = main_mods;
-        self.cancel_trigger = cancel_trigger;
-        self.cancel_mods = cancel_mods;
+    fn retarget(&mut self, main: Binding, cancel: Binding) {
+        self.main = main;
+        self.cancel = cancel;
         self.hold_active = false;
     }
 
@@ -1042,7 +684,7 @@ impl HotkeyState {
     /// it as an unwanted modifier, so the hotkey stops matching entirely.
     fn sync_pressed(
         &mut self,
-        physical: &PressedCodes,
+        physical: &AttributeSet<KeyCode>,
         mode: ActivationMode,
     ) -> Option<HotkeyAction> {
         self.pressed = physical.clone();
@@ -1050,9 +692,9 @@ impl HotkeyState {
             return None;
         }
         let was_hold = self.hold_active;
-        self.hold_active = self.pressed.contains(self.main_trigger)
-            && self.mods_down(&self.main_mods)
-            && !self.extra_mods(&self.main_mods);
+        self.hold_active = self.pressed.contains(self.main.trigger)
+            && self.mods_down(&self.main.mods)
+            && !self.extra_mods(&self.main.mods);
         (was_hold && !self.hold_active).then_some(HotkeyAction::Stop)
     }
 
@@ -1062,7 +704,7 @@ impl HotkeyState {
         pressed: bool,
         mode: ActivationMode,
     ) -> Option<HotkeyAction> {
-        let was_trigger = self.pressed.contains(self.main_trigger);
+        let was_trigger = self.pressed.contains(self.main.trigger);
         let was_hold = self.hold_active;
 
         if pressed {
@@ -1074,27 +716,22 @@ impl HotkeyState {
         // Cancel (Escape) in any activation mode. A session can be started by
         // clicking the pill — which has no key to release — so Escape must be
         // able to stop it even in Hold mode. Emitting Cancel here is harmless
-        // when idle: the dispatcher no-ops unless a session is active, and the
-        // raw Escape is still forwarded on to apps either way.
+        // when idle: the dispatcher no-ops unless a session is active, and apps
+        // see Escape either way.
         if pressed
-            && code == self.cancel_trigger
-            && self.cancel_trigger != KeyCode::KEY_RESERVED
-            && self.mods_down(&self.cancel_mods)
-            && !self.extra_mods(&self.cancel_mods)
+            && code == self.cancel.trigger
+            && self.cancel.trigger != KeyCode::KEY_RESERVED
+            && self.mods_down(&self.cancel.mods)
+            && !self.extra_mods(&self.cancel.mods)
         {
             return Some(HotkeyAction::Cancel);
         }
 
         // Main
-        let trigger = self.pressed.contains(self.main_trigger);
-        let exact = self.mods_down(&self.main_mods) && !self.extra_mods(&self.main_mods);
+        let trigger = self.pressed.contains(self.main.trigger);
+        let exact = self.mods_down(&self.main.mods) && !self.extra_mods(&self.main.mods);
 
         match mode {
-            ActivationMode::Toggle => {
-                if !was_trigger && trigger && exact {
-                    return Some(HotkeyAction::Toggle);
-                }
-            }
             ActivationMode::Hold => {
                 self.hold_active = trigger && exact;
                 if !was_hold && self.hold_active {
@@ -1234,143 +871,25 @@ fn key_name_to_code(name: &str) -> Option<KeyCode> {
     })
 }
 
-// ─── Pressed-key bitset ──────────────────────────────────────────────────────
-
-const LIMIT: usize = 1024;
-const WORDS: usize = LIMIT / 64;
-
-#[derive(Clone)]
-struct PressedCodes {
-    w: [u64; WORDS],
-}
-
-impl Default for PressedCodes {
-    fn default() -> Self {
-        Self { w: [0; WORDS] }
-    }
-}
-
-impl PressedCodes {
-    fn insert(&mut self, c: KeyCode) {
-        let i = c.code() as usize;
-        if i < LIMIT {
-            self.w[i / 64] |= 1u64 << (i % 64);
-        }
-    }
-    fn remove(&mut self, c: KeyCode) {
-        let i = c.code() as usize;
-        if i < LIMIT {
-            self.w[i / 64] &= !(1u64 << (i % 64));
-        }
-    }
-    fn contains(&self, c: KeyCode) -> bool {
-        let i = c.code() as usize;
-        i < LIMIT && (self.w[i / 64] >> (i % 64)) & 1 != 0
-    }
-    /// Keep only the codes also set in `keep`.
-    fn retain(&mut self, keep: &PressedCodes) {
-        for (word, mask) in self.w.iter_mut().zip(keep.w.iter()) {
-            *word &= *mask;
-        }
-    }
-    /// Every code currently set, in ascending order.
-    fn codes(&self) -> Vec<KeyCode> {
-        let mut codes = Vec::new();
-        for (wi, word) in self.w.iter().enumerate() {
-            let mut bits = *word;
-            while bits != 0 {
-                let b = bits.trailing_zeros() as usize;
-                bits &= bits - 1;
-                codes.push(KeyCode((wi * 64 + b) as u16));
-            }
-        }
-        codes
-    }
-    /// Drain all set codes, clearing the set. Used to release every key still
-    /// marked down on listener exit.
-    fn drain_codes(&mut self) -> Vec<KeyCode> {
-        let codes = self.codes();
-        self.w = [0; WORDS];
-        codes
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    fn ev(code: KeyCode, pressed: bool) -> InputEvent {
-        InputEvent::new(EventType::KEY.0, code.code(), if pressed { 1 } else { 0 })
+    fn key(code: KeyCode, value: i32) -> InputEvent {
+        InputEvent::new(EventType::KEY.0, code.code(), value)
     }
 
-    /// A `KeySink` that records the (code, value) of every event it receives.
-    #[derive(Default)]
-    struct Recorder {
-        events: Vec<(u16, i32)>,
-    }
-
-    impl KeySink for Recorder {
-        fn send_event(&mut self, event: InputEvent) -> bool {
-            self.events.push((event.code(), event.value()));
-            true
+    fn bind(trigger: KeyCode, mods: &[Modifier]) -> Binding {
+        Binding {
+            trigger,
+            mods: mods.to_vec(),
         }
-    }
-
-    /// A sink whose writes fail, as a uinput node that has gone ENODEV does.
-    #[derive(Default)]
-    struct BrokenSink {
-        fail: bool,
-    }
-
-    impl KeySink for BrokenSink {
-        fn send_event(&mut self, _event: InputEvent) -> bool {
-            !self.fail
-        }
-    }
-
-    /// Grabbed keyboards deliver to this process alone, so a sink that stops
-    /// writing drops every key in every app — with no keyboard left to kill
-    /// the app with. Past a run of failures the listener has to give the
-    /// keyboards back.
-    #[test]
-    fn a_run_of_failed_writes_marks_the_sink_broken() {
-        let mut fwd = Forwarder::new(BrokenSink::default());
-        assert!(!fwd.sink_failed());
-
-        fwd.sink.fail = true;
-        for _ in 0..SINK_FAILURE_LIMIT - 1 {
-            fwd.forward(ev(KeyCode::KEY_A, true));
-            assert!(!fwd.sink_failed(), "one short of the limit is not broken");
-        }
-        fwd.forward(ev(KeyCode::KEY_A, true));
-        assert!(fwd.sink_failed());
-    }
-
-    /// A single dropped event is normal under load. Only an unbroken run
-    /// means the node itself is gone.
-    #[test]
-    fn one_successful_write_clears_the_failure_run() {
-        let mut fwd = Forwarder::new(BrokenSink::default());
-        fwd.sink.fail = true;
-        for _ in 0..SINK_FAILURE_LIMIT - 1 {
-            fwd.forward(ev(KeyCode::KEY_A, true));
-        }
-        fwd.sink.fail = false;
-        fwd.forward(ev(KeyCode::KEY_A, true));
-
-        fwd.sink.fail = true;
-        for _ in 0..SINK_FAILURE_LIMIT - 1 {
-            fwd.forward(ev(KeyCode::KEY_A, true));
-        }
-        assert!(!fwd.sink_failed(), "the run restarted after the success");
     }
 
     fn ctrl_space_state() -> HotkeyState {
         HotkeyState::new(
-            KeyCode::KEY_SPACE,
-            vec![Modifier::Ctrl],
-            KeyCode::KEY_ESC,
-            vec![],
+            bind(KeyCode::KEY_SPACE, &[Modifier::Ctrl]),
+            bind(KeyCode::KEY_ESC, &[]),
         )
     }
 
@@ -1396,7 +915,7 @@ mod tests {
         let m = ActivationMode::Hold;
         s.handle(KeyCode::KEY_LEFTCTRL, true, m);
         s.handle(KeyCode::KEY_SPACE, true, m); // Start; hold_active = true
-        s.retarget(KeyCode::KEY_F9, vec![], KeyCode::KEY_ESC, vec![]);
+        s.retarget(bind(KeyCode::KEY_F9, &[]), bind(KeyCode::KEY_ESC, &[]));
         // Old combo's release must not emit a Stop for the new combo.
         assert!(s.handle(KeyCode::KEY_SPACE, false, m).is_none());
         // Still-held Ctrl counts as an extra modifier for the bare-F9 combo —
@@ -1483,7 +1002,7 @@ mod tests {
         // A real keyboard: letters, space, shift, enter, not a pointer.
         assert!(is_typing_keyboard_caps(true, true, true, true, false));
         // The Keychron's secondary node (event7): A+Space but no Shift → reject,
-        // so the keyboard is no longer grabbed twice.
+        // so the keyboard is watched once.
         assert!(!is_typing_keyboard_caps(true, true, false, true, false));
         // A gaming mouse's macro interface that advertises a full keyboard but
         // carries pointer axes → reject.
@@ -1492,162 +1011,35 @@ mod tests {
         assert!(!is_typing_keyboard_caps(true, true, true, false, false));
     }
 
+    /// Hold mode with Space landing a moment before Ctrl, auto-repeat events
+    /// in between, as the kernel delivers them. The hold must start on Ctrl
+    /// and end on the Space release; repeats must not end it early.
     #[test]
-    fn forwarded_modifier_release_is_not_swallowed_by_action() {
-        // Hold mode, Ctrl+Space. The user holds Ctrl for an unrelated chord
-        // (Ctrl+X) — leaking Ctrl-down through to apps — then triggers
-        // dictation and releases Ctrl first. The Stop action must not eat the
-        // Ctrl release, or Ctrl stays stuck down in every app.
+    fn space_before_ctrl_holds_through_auto_repeat() {
         let m = ActivationMode::Hold;
-        let combo = build_combo_mods(&[Modifier::Ctrl]);
-        let mut state = ctrl_space_state();
-        let mut fwd = Forwarder::new(Recorder::default());
-        let mut consumed = PressedCodes::default();
-        let mut deferred: Vec<InputEvent> = Vec::new();
-
-        let ctrl = KeyCode::KEY_LEFTCTRL;
-        let x = KeyCode::KEY_X;
+        let mut s = ctrl_space_state();
         let space = KeyCode::KEY_SPACE;
-
-        let step = |code: KeyCode,
-                    pressed: bool,
-                    state: &mut HotkeyState,
-                    fwd: &mut Forwarder<Recorder>,
-                    consumed: &mut PressedCodes,
-                    deferred: &mut Vec<InputEvent>| {
-            process_grabbed_key(
-                ev(code, pressed),
-                code,
-                pressed,
-                state,
-                fwd,
-                consumed,
-                deferred,
-                &combo,
-                m,
-            )
-        };
-
-        // Ctrl down — deferred, not yet forwarded.
-        step(
-            ctrl,
-            true,
-            &mut state,
-            &mut fwd,
-            &mut consumed,
-            &mut deferred,
-        );
-        // X down — flushes the deferred Ctrl down, then X, to apps.
-        step(x, true, &mut state, &mut fwd, &mut consumed, &mut deferred);
-        assert!(fwd.is_down(ctrl), "Ctrl press should have reached apps");
-
-        // Space down — completes the combo: Start.
-        let start = step(
-            space,
-            true,
-            &mut state,
-            &mut fwd,
-            &mut consumed,
-            &mut deferred,
-        );
-        assert!(matches!(start, Some(HotkeyAction::Start)));
-
-        // Release Ctrl first — Hold mode emits Stop.
-        let stop = step(
-            ctrl,
-            false,
-            &mut state,
-            &mut fwd,
-            &mut consumed,
-            &mut deferred,
-        );
-        assert!(matches!(stop, Some(HotkeyAction::Stop)));
-
-        // The release must have reached apps, balancing the earlier press.
-        assert!(
-            !fwd.is_down(ctrl),
-            "Ctrl release was swallowed by Stop — Ctrl is stuck down"
-        );
-    }
-
-    /// Toggle mode, Ctrl+Space, pressed in the ordinary order: Ctrl, then
-    /// Space. The Ctrl press is deferred and then dropped when Space completes
-    /// the hotkey, so apps never saw Ctrl go down — and must never be told it
-    /// came back up. A phantom Ctrl release lands in whatever app has focus and
-    /// cancels a modifier it is legitimately holding.
-    #[test]
-    fn a_swallowed_combo_modifier_is_not_phantom_released() {
-        let m = ActivationMode::Toggle;
-        let combo = build_combo_mods(&[Modifier::Ctrl]);
-        let mut state = ctrl_space_state();
-        let mut fwd = Forwarder::new(Recorder::default());
-        let mut consumed = PressedCodes::default();
-        let mut deferred: Vec<InputEvent> = Vec::new();
-
         let ctrl = KeyCode::KEY_LEFTCTRL;
-        let space = KeyCode::KEY_SPACE;
 
-        let mut step = |code: KeyCode, pressed: bool| {
-            process_grabbed_key(
-                ev(code, pressed),
-                code,
-                pressed,
-                &mut state,
-                &mut fwd,
-                &mut consumed,
-                &mut deferred,
-                &combo,
-                m,
-            )
-        };
-
-        step(ctrl, true);
-        assert!(matches!(step(space, true), Some(HotkeyAction::Toggle)));
-        step(space, false);
-        step(ctrl, false);
-
-        assert!(
-            !fwd.sink.events.contains(&(ctrl.code(), 0)),
-            "apps never saw Ctrl go down, so they must not be told it went up: {:?}",
-            fwd.sink.events
-        );
-    }
-
-    fn codes(set: &[KeyCode]) -> PressedCodes {
-        let mut p = PressedCodes::default();
-        for c in set {
-            p.insert(*c);
+        assert!(handle_event(key(space, 1), &mut s, m).is_none());
+        assert!(handle_event(key(space, 2), &mut s, m).is_none());
+        assert!(matches!(
+            handle_event(key(ctrl, 1), &mut s, m),
+            Some(HotkeyAction::Start)
+        ));
+        for _ in 0..5 {
+            assert!(handle_event(key(space, 2), &mut s, m).is_none());
+            assert!(handle_event(key(ctrl, 2), &mut s, m).is_none());
         }
-        p
+        assert!(matches!(
+            handle_event(key(space, 0), &mut s, m),
+            Some(HotkeyAction::Stop)
+        ));
+        assert!(handle_event(key(ctrl, 0), &mut s, m).is_none());
     }
 
-    /// The stuck-key cure. Whatever ate a release — a keyboard that vanished
-    /// mid-press, a uinput write that failed, a device node replaced under us —
-    /// the kernel still knows which keys are physically down. Anything we told
-    /// apps was down that the kernel says is up must be released.
-    #[test]
-    fn reconcile_releases_keys_the_kernel_says_are_up() {
-        let mut fwd = Forwarder::new(Recorder::default());
-        fwd.forward(ev(KeyCode::KEY_W, true));
-        fwd.forward(ev(KeyCode::KEY_S, true));
-        fwd.sink.events.clear();
-
-        // The kernel reports only W still held: S's release was lost.
-        let stray = fwd.reconcile(&codes(&[KeyCode::KEY_W]));
-
-        assert_eq!(stray, vec![KeyCode::KEY_S]);
-        assert!(fwd.is_down(KeyCode::KEY_W), "a held key must stay held");
-        assert!(!fwd.is_down(KeyCode::KEY_S));
-        assert_eq!(fwd.sink.events, vec![(KeyCode::KEY_S.code(), 0)]);
-    }
-
-    #[test]
-    fn reconcile_is_silent_when_nothing_drifted() {
-        let mut fwd = Forwarder::new(Recorder::default());
-        fwd.forward(ev(KeyCode::KEY_A, true));
-        fwd.sink.events.clear();
-        assert!(fwd.reconcile(&codes(&[KeyCode::KEY_A])).is_empty());
-        assert!(fwd.sink.events.is_empty());
+    fn codes(set: &[KeyCode]) -> AttributeSet<KeyCode> {
+        set.iter().collect()
     }
 
     /// A stale key in the state machine's pressed set reads as an extra
@@ -1689,101 +1081,53 @@ mod tests {
             Some(HotkeyAction::Start)
         ));
         assert!(matches!(
-            s.sync_pressed(&PressedCodes::default(), m),
+            s.sync_pressed(&AttributeSet::new(), m),
             Some(HotkeyAction::Stop)
         ));
         // Idempotent: a second sweep must not re-emit.
-        assert!(s.sync_pressed(&PressedCodes::default(), m).is_none());
-    }
-
-    /// A withheld modifier press must never outlive the chord it belongs to.
-    /// Before this, holding Ctrl and then reaching for the mouse (Ctrl+click,
-    /// Ctrl+scroll) delivered no Ctrl at all — the press sat in `deferred`
-    /// waiting for a key event that never came.
-    #[test]
-    fn an_idle_flush_delivers_a_withheld_modifier() {
-        let m = ActivationMode::Hold;
-        let combo = build_combo_mods(&[Modifier::Ctrl]);
-        let mut state = ctrl_space_state();
-        let mut fwd = Forwarder::new(Recorder::default());
-        let mut consumed = PressedCodes::default();
-        let mut deferred: Vec<InputEvent> = Vec::new();
-
-        let ctrl = KeyCode::KEY_LEFTCTRL;
-        process_grabbed_key(
-            ev(ctrl, true),
-            ctrl,
-            true,
-            &mut state,
-            &mut fwd,
-            &mut consumed,
-            &mut deferred,
-            &combo,
-            m,
-        );
-        assert!(!fwd.is_down(ctrl), "the press is deferred, as designed");
-
-        // No further key event arrives; the idle tick resolves it.
-        fwd.flush(&mut deferred);
-
-        assert!(
-            fwd.is_down(ctrl),
-            "Ctrl must reach apps once the chord ends"
-        );
-        assert!(deferred.is_empty());
+        assert!(s.sync_pressed(&AttributeSet::new(), m).is_none());
     }
 
     /// A sweep only knows what the probes tell it, and a probe that never
     /// opened — a keyboard whose udev ACL landed after the reader's own open —
     /// tells it nothing. Treating that silence as "the kernel says every key is
-    /// up" would have the repair mechanism release keys the user is holding,
-    /// which is the failure it exists to prevent. Without kernel truth the
-    /// sweep must do nothing.
+    /// up" would end a hold the user is still pressing. Without kernel truth
+    /// the sweep must do nothing.
     #[test]
-    fn a_sweep_without_kernel_truth_releases_nothing() {
-        let mut fwd = Forwarder::new(Recorder::default());
+    fn a_sweep_without_kernel_truth_keeps_a_hold() {
+        let m = ActivationMode::Hold;
         let mut state = ctrl_space_state();
-        let mut consumed = PressedCodes::default();
-
-        let shift = KeyCode::KEY_LEFTSHIFT;
-        fwd.forward(ev(shift, true));
-        fwd.sink.events.clear();
+        state.handle(KeyCode::KEY_LEFTCTRL, true, m);
+        assert!(matches!(
+            state.handle(KeyCode::KEY_SPACE, true, m),
+            Some(HotkeyAction::Start)
+        ));
 
         // One watched keyboard, no probe handle for it.
         let probes = Probes {
             handles: &[],
             watched: 1,
         };
-        sweep(
-            &mut fwd,
-            &mut state,
-            &mut consumed,
-            probes,
-            ActivationMode::Hold,
-        );
+        assert!(sweep(&mut state, probes, m).is_none());
 
-        assert!(
-            fwd.is_down(shift),
-            "a held key was released on a sweep with no kernel truth: {:?}",
-            fwd.sink.events
-        );
-        assert!(fwd.sink.events.is_empty(), "{:?}", fwd.sink.events);
+        assert!(matches!(
+            state.handle(KeyCode::KEY_SPACE, false, m),
+            Some(HotkeyAction::Stop)
+        ));
     }
 
     /// A gaming mouse's keyboard interface has a full keyboard key map and no
     /// pointer bits of its own, so capability alone cannot tell it apart from a
-    /// real keyboard. Its sibling pointer node can. Grabbing one was the flaky
-    /// half of this bug: a wireless mouse sleeps and re-enumerates on its own,
-    /// and the grab dies with it.
+    /// real keyboard. Its sibling pointer node can.
     #[test]
-    fn a_keyboard_node_sharing_an_id_with_a_pointer_is_not_grabbed() {
+    fn a_keyboard_node_sharing_an_id_with_a_pointer_is_not_watched() {
         let mouse = (0x1038u16, 0x1842u16);
         let keychron = (0x3434u16, 0x0151u16);
         let pointers = [mouse];
 
-        assert!(!node_is_grabbable(true, mouse, &pointers));
-        assert!(node_is_grabbable(true, keychron, &pointers));
-        assert!(!node_is_grabbable(false, keychron, &pointers));
+        assert!(!node_is_watchable(true, mouse, &pointers));
+        assert!(node_is_watchable(true, keychron, &pointers));
+        assert!(!node_is_watchable(false, keychron, &pointers));
     }
 
     /// Rescans are rate-limited so a device that fails to open cannot spin the
@@ -1805,26 +1149,5 @@ mod tests {
     #[test]
     fn a_quiet_unchanged_system_is_not_rescanned() {
         assert!(!rescan_due(RESCAN_COOLDOWN_TICKS * 10, false, false));
-    }
-
-    #[test]
-    fn release_all_releases_every_forwarded_down_key() {
-        let mut fwd = Forwarder::new(Recorder::default());
-        fwd.forward(ev(KeyCode::KEY_LEFTCTRL, true));
-        fwd.forward(ev(KeyCode::KEY_A, true));
-        fwd.forward(ev(KeyCode::KEY_A, false));
-        assert!(fwd.is_down(KeyCode::KEY_LEFTCTRL));
-        assert!(!fwd.is_down(KeyCode::KEY_A));
-
-        fwd.release_all();
-
-        assert!(!fwd.is_down(KeyCode::KEY_LEFTCTRL));
-        assert!(
-            fwd.sink
-                .events
-                .iter()
-                .any(|&(c, v)| c == KeyCode::KEY_LEFTCTRL.code() && v == 0),
-            "expected a synthetic Ctrl release"
-        );
     }
 }

@@ -869,7 +869,7 @@ pub async fn grant_uinput_access(window: WebviewWindow) -> Result<bool, String> 
         let granted = tauri::async_runtime::spawn_blocking(lune_voice::grant_uinput_access)
             .await
             .map_err(|e| format!("grant uinput access task: {e}"))?;
-        // The grab that failed at startup is possible now. Retry it here:
+        // The keyboards unreadable at startup are readable now. Retry here:
         // nothing else would, and the user has no reason to expect that
         // saving an unrelated setting is what makes their hotkey work.
         if matches!(granted, Ok(true)) {
@@ -918,7 +918,7 @@ fn retry_native_hotkeys(window: &WebviewWindow) {
         tracing::info!("native hotkey listener is live after the uinput grant");
     } else {
         tracing::warn!(
-            "uinput access was granted but no keyboard could be grabbed; \
+            "uinput access was granted but no keyboard could be read; \
              global shortcuts remain in use"
         );
     }

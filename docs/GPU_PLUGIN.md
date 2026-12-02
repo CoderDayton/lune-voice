@@ -169,7 +169,7 @@ IPC: `gpu_backend_status` and `install_gpu_backend` (progress over a Tauri
   plugin file last.
 
 Before each `dlopen`, `lune_asr::gpu_backend` re-hashes every file in the
-manifest, because the plugin runs inside a process that holds a keyboard grab.
+manifest, because the plugin runs inside a process that reads every keyboard.
 A missing or mismatched manifest means "not installed", which offers the
 download again.
 

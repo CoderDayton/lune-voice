@@ -390,9 +390,10 @@ under XWayland so the pill can position itself and stay on top.
 ## Hotkey Configuration
 
 Hotkeys are global and don't need a shortcut set up in your desktop. On Linux
-the app reads the keyboards directly through evdev; on Windows it uses a
-low-level keyboard hook. Record a combination in Settings instead of editing
-this by hand.
+the app reads the keyboards directly through evdev without taking them over,
+so the focused app also receives the hotkey: pick a combination it doesn't
+use. On Windows a low-level keyboard hook hides the matched combination from
+apps. Record a combination in Settings instead of editing this by hand.
 
 ```toml
 [hotkey]

@@ -43,7 +43,7 @@ First release, for Linux and Windows.
 
 ### Platforms
 
-- **Linux** (X11 or Wayland): evdev hotkey grab and focused-window detection on Hyprland, Sway, `wlr-foreign-toplevel` compositors, COSMIC, KDE and GNOME, with xdotool on X11. On compositors without `wlr-layer-shell`, such as GNOME, the app runs under XWayland. Ships as `.deb`, `.rpm`, `.AppImage` and a portable `.tar.gz`. The `.deb` and `.rpm` install the udev rule for `/dev/uinput` and keyboard access, so packaged installs never ask for a password
+- **Linux** (X11 or Wayland): evdev hotkey that reads the keyboards without grabbing them, and focused-window detection on Hyprland, Sway, `wlr-foreign-toplevel` compositors, COSMIC, KDE and GNOME, with xdotool on X11. On compositors without `wlr-layer-shell`, such as GNOME, the app runs under XWayland. Ships as `.deb`, `.rpm`, `.AppImage` and a portable `.tar.gz`. The `.deb` and `.rpm` install the udev rule for `/dev/uinput` and keyboard access, so packaged installs never ask for a password
 - **Windows** 10/11: low-level keyboard hook and an NSIS installer. If one of the app's own windows took focus, focus goes back to the target window before delivery
 - In-app updates for the `.deb`, `.rpm`, `.AppImage` and Windows installer. The portable `.tar.gz` announces a new version and links to the download instead of asking for root. The check on launch is off by default, so the app makes no network request until you turn it on or check by hand
 

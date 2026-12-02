@@ -6,13 +6,13 @@
 //! *means* (`HotkeyAction`), how a listener publishes intent without ever
 //! blocking (`HotkeySink`/`HotkeyIntents`), and what the app may ask a
 //! listener to do afterwards (`HotkeyBackend`). The OS-specific halves live in
-//! `hotkey_linux` (evdev grab) and `hotkey_windows` (low-level keyboard hook),
+//! `hotkey_linux` (evdev reader) and `hotkey_windows` (low-level keyboard hook),
 //! and are reachable only through `start`.
 //!
 //! The split exists because the two platforms disagree about almost
-//! everything *except* this contract: Linux must grab devices exclusively and
-//! re-inject what it does not consume, Windows may observe the stream and
-//! swallow only the combo it matched. Neither detail belongs in the caller,
+//! everything *except* this contract: Linux reads the keyboards alongside the
+//! compositor and can swallow nothing, Windows sits in the hook chain and
+//! swallows only the combo it matched. Neither detail belongs in the caller,
 //! and neither can be expressed in the other's vocabulary.
 
 use std::sync::Arc;
@@ -37,11 +37,10 @@ pub enum HotkeyAction {
 //
 // The listener thread carries two obligations with very different weights.
 //
-// Forwarding is absolute: on Linux the kernel routes the grabbed keyboards to
-// this process alone, so every non-hotkey keystroke reaches the user's desktop
-// only because this thread re-injects it; on Windows the low-level hook sits
-// in the delivery path of every key the machine sees. Miss that deadline and
-// the whole machine appears frozen, not just this app.
+// Forwarding is absolute on Windows: the low-level hook sits in the delivery
+// path of every key the machine sees. Miss that deadline and the whole machine
+// appears frozen, not just this app. On Linux the listener only reads, but a
+// stalled thread still misses the release that ends a hold.
 //
 // Publishing intent is best-effort: the runtime that consumes it applies
 // actions serially against one state machine, and a single start can take
@@ -188,7 +187,7 @@ pub fn intent_channel() -> (HotkeySink, HotkeyIntents) {
 /// Deliberately tiny. A listener is started once and then never stopped — both
 /// backends run for the process lifetime — so the only thing the app ever asks
 /// of one afterwards is to re-target: apply a new binding or activation mode
-/// without dropping the keyboard grab (Linux) or re-installing the hook
+/// without reopening the keyboards (Linux) or re-installing the hook
 /// (Windows). Anything larger would be a contract only one platform could
 /// honour.
 pub trait HotkeyBackend: Send + Sync + 'static {
@@ -353,8 +352,8 @@ impl HotkeyController {
     /// Try to start the native listener now, if one is not already running.
     ///
     /// For the case where the *environment* changed rather than the config:
-    /// granting `/dev/uinput` access makes a previously impossible evdev grab
-    /// possible, and nothing in [`update`](Self::update)'s path would run
+    /// installing the udev rule lets the evdev listener read keyboards it could
+    /// not before, and nothing in [`update`](Self::update)'s path would run
     /// until the user happened to save a setting. Returns whether a native
     /// listener is live afterwards.
     ///
@@ -395,9 +394,9 @@ mod tests {
         (sink, intents)
     }
 
-    /// The defect this channel exists to prevent: the listener thread also
-    /// re-injects every non-hotkey keystroke, so a send that waits on the
-    /// runtime freezes the user's keyboard system-wide. If `emit` ever waits
+    /// The defect this channel exists to prevent: on Windows the listener
+    /// thread sits in every keystroke's delivery path, so a send that waits on
+    /// the runtime freezes the user's keyboard system-wide. If `emit` ever waits
     /// again, this test stops finishing — hence the timeout, which turns a
     /// hang into a failure instead of a stuck CI job.
     #[tokio::test]

@@ -201,8 +201,8 @@ const PLUGIN_MANIFEST: &str = ".integrity.json";
 ///
 /// The archive's pinned SHA-256 proves what was *downloaded*; this proves what
 /// is on disk now, which is the question that matters at `dlopen` time. These
-/// libraries execute their constructors inside a process that holds an
-/// exclusive grab on every keyboard, so anything that can drop a file into the
+/// libraries execute their constructors inside a process that reads every
+/// keyboard and can type into any window, so anything that can drop a file into the
 /// plugin directory would otherwise get code execution here. A missing or
 /// unreadable manifest counts as a failure — the installer always writes one.
 fn installed_plugin_is_intact(dir: &Path) -> bool {
@@ -715,7 +715,7 @@ mod tests {
     fn a_plugin_without_a_manifest_is_not_trusted() {
         // Every install writes one. Its absence means these libraries did not
         // come from the installer, and they are about to be dlopen'd into a
-        // process holding an exclusive grab on the keyboard.
+        // process that reads every keyboard.
         let dir = std::env::temp_dir().join("lune-plugin-no-manifest");
         std::fs::create_dir_all(&dir).expect("create temp plugin dir");
         let _ = std::fs::remove_file(dir.join(PLUGIN_MANIFEST));
