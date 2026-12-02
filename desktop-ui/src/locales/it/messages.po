@@ -22,7 +22,7 @@ msgstr "— modificabile in qualsiasi momento in Impostazioni › Dettatura."
 msgid "“{0}” will stop expanding. The template text is not recoverable."
 msgstr "«{0}» non verrà più espanso. Il testo del modello non è recuperabile."
 
-#: src/features/settings/components/hotkey-utils.ts:170
+#: src/features/settings/components/hotkey-utils.ts:184
 msgid "\"{triggerKey}\" isn't supported as a hotkey."
 msgstr "«{triggerKey}» non è supportato come scorciatoia."
 
@@ -536,7 +536,7 @@ msgstr "Codice e comunicazione tra sviluppatori"
 msgid "Collapse sidebar"
 msgstr "Comprimi la barra laterale"
 
-#: src/features/settings/components/hotkey-utils.ts:159
+#: src/features/settings/components/hotkey-utils.ts:173
 msgid "Combo must include a non-modifier key."
 msgstr "La combinazione deve includere un tasto che non sia un modificatore."
 
@@ -656,7 +656,7 @@ msgstr "Ctrl+Space"
 msgid "Cue volume"
 msgstr "Volume dei segnali"
 
-#: src/features/settings/components/key-capture-input.tsx:133
+#: src/features/settings/components/key-capture-input.tsx:155
 msgid "Current binding: {value}. Click to change."
 msgstr "Combinazione attuale: {value}. Fai clic per cambiarla."
 
@@ -1762,11 +1762,11 @@ msgstr "Angolo o bordo predefinito da cui parte l'indicatore."
 msgid "Press"
 msgstr "Premi"
 
-#: src/features/settings/components/key-capture-input.tsx:132
+#: src/features/settings/components/key-capture-input.tsx:154
 msgid "Press keys to set hotkey. Hold Escape to cancel, or click again to keep the current one"
 msgstr "Premi i tasti per impostare la scorciatoia. Tieni premuto Esc per annullare, o fai di nuovo clic per mantenere quella attuale"
 
-#: src/features/settings/components/key-capture-input.tsx:150
+#: src/features/settings/components/key-capture-input.tsx:172
 msgid "Press keys…"
 msgstr "Premi i tasti…"
 
@@ -1774,7 +1774,7 @@ msgstr "Premi i tasti…"
 msgid "Press the hotkey to start, press again to stop. Easiest for longer dictations."
 msgstr "Premi la scorciatoia per iniziare e di nuovo per fermarti. Il modo più semplice per dettature lunghe."
 
-#: src/features/settings/components/key-capture-input.tsx:159
+#: src/features/settings/components/key-capture-input.tsx:181
 msgid "Press your combo — hold Esc or click away to cancel"
 msgstr "Premi la tua combinazione — tieni premuto Esc o fai clic altrove per annullare"
 
@@ -2101,7 +2101,7 @@ msgstr "Anche le cifre singole"
 msgid "Single digits too (\"two things\" → \"2 things\")"
 msgstr "Anche le cifre singole (\"two things\" → \"2 things\")"
 
-#: src/features/settings/components/hotkey-utils.ts:166
+#: src/features/settings/components/hotkey-utils.ts:180
 msgid "Single letter keys require at least one modifier (Ctrl, Shift, Alt, or Meta)."
 msgstr "I tasti con una sola lettera richiedono almeno un modificatore (Ctrl, Maiusc, Alt o Meta)."
 

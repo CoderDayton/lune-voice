@@ -22,7 +22,7 @@ msgstr "— 可随时在“设置 › 听写”中更改。"
 msgid "“{0}” will stop expanding. The template text is not recoverable."
 msgstr "“{0}”将不再展开。模板文本无法恢复。"
 
-#: src/features/settings/components/hotkey-utils.ts:170
+#: src/features/settings/components/hotkey-utils.ts:184
 msgid "\"{triggerKey}\" isn't supported as a hotkey."
 msgstr "“{triggerKey}”不支持用作快捷键。"
 
@@ -536,7 +536,7 @@ msgstr "代码与开发者沟通"
 msgid "Collapse sidebar"
 msgstr "折叠侧边栏"
 
-#: src/features/settings/components/hotkey-utils.ts:159
+#: src/features/settings/components/hotkey-utils.ts:173
 msgid "Combo must include a non-modifier key."
 msgstr "组合键必须包含一个非修饰键。"
 
@@ -656,7 +656,7 @@ msgstr "Ctrl+Space"
 msgid "Cue volume"
 msgstr "提示音音量"
 
-#: src/features/settings/components/key-capture-input.tsx:133
+#: src/features/settings/components/key-capture-input.tsx:155
 msgid "Current binding: {value}. Click to change."
 msgstr "当前绑定：{value}。点击可更改。"
 
@@ -1762,11 +1762,11 @@ msgstr "指示器起始的预设边角或边缘。"
 msgid "Press"
 msgstr "按"
 
-#: src/features/settings/components/key-capture-input.tsx:132
+#: src/features/settings/components/key-capture-input.tsx:154
 msgid "Press keys to set hotkey. Hold Escape to cancel, or click again to keep the current one"
 msgstr "按键以设置快捷键。长按 Esc 取消，或再次点击以保留当前设置"
 
-#: src/features/settings/components/key-capture-input.tsx:150
+#: src/features/settings/components/key-capture-input.tsx:172
 msgid "Press keys…"
 msgstr "请按键…"
 
@@ -1774,7 +1774,7 @@ msgstr "请按键…"
 msgid "Press the hotkey to start, press again to stop. Easiest for longer dictations."
 msgstr "按快捷键开始，再按一次停止。长篇听写最省事。"
 
-#: src/features/settings/components/key-capture-input.tsx:159
+#: src/features/settings/components/key-capture-input.tsx:181
 msgid "Press your combo — hold Esc or click away to cancel"
 msgstr "按下你的组合键——长按 Esc 或点击别处取消"
 
@@ -2101,7 +2101,7 @@ msgstr "单个数字也转换"
 msgid "Single digits too (\"two things\" → \"2 things\")"
 msgstr "单个数字也转换（“two things”→“2 things”）"
 
-#: src/features/settings/components/hotkey-utils.ts:166
+#: src/features/settings/components/hotkey-utils.ts:180
 msgid "Single letter keys require at least one modifier (Ctrl, Shift, Alt, or Meta)."
 msgstr "单字母键至少需要一个修饰键（Ctrl、Shift、Alt 或 Meta）。"
 

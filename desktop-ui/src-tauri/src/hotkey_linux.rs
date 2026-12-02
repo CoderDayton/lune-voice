@@ -238,13 +238,13 @@ fn open_devices() -> Option<ListenerIo> {
         tx,
         rx,
     };
-    if attach_new_keyboards(&mut io) == 0 {
+    if attach_new_devices(&mut io) == 0 {
         if !input_rule_active() {
             return None;
         }
         // A Bluetooth keyboard that pairs later, or one plugged in after
         // launch, is picked up by the rescan.
-        warn!("no accessible keyboard devices found; waiting for one to appear");
+        warn!("no accessible input devices found; waiting for one to appear");
     }
     Some(io)
 }
@@ -261,12 +261,12 @@ fn input_rule_active() -> bool {
         .is_ok()
 }
 
-/// Start a reader for every keyboard that has none yet. Returns how many were
+/// Start a reader for every input device that has none yet. Returns how many were
 /// added. Used for the initial attach and for every rescan, so a keyboard
 /// present at launch and one plugged in later take the same path.
-fn attach_new_keyboards(io: &mut ListenerIo) -> usize {
+fn attach_new_devices(io: &mut ListenerIo) -> usize {
     let mut added = 0;
-    for (path, dev) in enumerate_keyboards() {
+    for (path, dev) in enumerate_inputs() {
         if !io.watched.insert(path.clone()) {
             continue;
         }
@@ -287,7 +287,7 @@ fn attach_new_keyboards(io: &mut ListenerIo) -> usize {
         }
     }
     if added > 0 {
-        info!(added, watched = io.watched.len(), "keyboards attached");
+        info!(added, watched = io.watched.len(), "input devices attached");
     }
     added
 }
@@ -381,7 +381,7 @@ fn run_listener(live: Arc<LiveHotkeyConfig>, sink: HotkeySink, ready: std_mpsc::
                 raw
             }
             Ok(DeviceEvent::Gone(path)) => {
-                info!(path = %path.display(), "keyboard detached");
+                info!(path = %path.display(), "input device detached");
                 io.watched.remove(&path);
                 io.probes.retain(|(p, _)| p != &path);
                 // Whatever it was holding will never send a release, and its
@@ -418,7 +418,7 @@ fn run_listener(live: Arc<LiveHotkeyConfig>, sink: HotkeySink, ready: std_mpsc::
                     let sig = input_node_signature();
                     if rescan_due(ticks_since_rescan, reader_lost, sig != node_sig) {
                         reader_lost = false;
-                        attach_new_keyboards(&mut io);
+                        attach_new_devices(&mut io);
                     }
                     node_sig = sig;
                     ticks_since_rescan = 0;
@@ -544,7 +544,9 @@ fn is_pointer_node(dev: &Device) -> bool {
             .is_some_and(|a| a.contains(RelativeAxisCode::REL_X))
 }
 
-fn enumerate_keyboards() -> Vec<(PathBuf, Device)> {
+/// Every node the hotkey can come from: typing keyboards, and pointers with
+/// side buttons (`Mouse4`/`Mouse5`).
+fn enumerate_inputs() -> Vec<(PathBuf, Device)> {
     let all: Vec<(PathBuf, Device)> = evdev::enumerate()
         .filter(|(path, dev)| {
             let is_self = dev.name().is_some_and(|n| n.starts_with(SELF_PREFIX));
@@ -573,12 +575,18 @@ fn enumerate_keyboards() -> Vec<(PathBuf, Device)> {
                 keys.contains(KeyCode::KEY_ENTER),
                 is_pointer_node(dev),
             );
-            if !node_is_watchable(typing, device_ident(dev), &pointer_idents) {
-                debug!(name = ?dev.name(), path = %path.display(), "skipping non-typing-keyboard node");
-                return false;
+            if node_is_watchable(typing, device_ident(dev), &pointer_idents) {
+                info!(name = ?dev.name(), path = %path.display(), "found keyboard");
+                return true;
             }
-            info!(name = ?dev.name(), path = %path.display(), "found keyboard");
-            true
+            if is_pointer_node(dev)
+                && (keys.contains(KeyCode::BTN_SIDE) || keys.contains(KeyCode::BTN_EXTRA))
+            {
+                info!(name = ?dev.name(), path = %path.display(), "found mouse with side buttons");
+                return true;
+            }
+            debug!(name = ?dev.name(), path = %path.display(), "skipping node");
+            false
         })
         .collect()
 }
@@ -626,24 +634,25 @@ fn is_typing_keyboard_caps(
 
 fn read_device(path: PathBuf, mut dev: Device, tx: std_mpsc::Sender<DeviceEvent>) {
     let name = dev.name().unwrap_or("unknown").to_string();
-    info!(name, "watching keyboard");
+    info!(name, "watching input device");
     loop {
-        match dev.fetch_events() {
-            Ok(events) => {
-                for ev in events {
-                    if tx.send(DeviceEvent::Input(ev)).is_err() {
-                        // The listener is gone; there is nobody left to tell.
-                        return;
-                    }
-                }
-            }
+        let events = match dev.fetch_events() {
+            Ok(events) => events,
             Err(e) => {
                 debug!(error = %e, name, "device disconnected");
                 break;
             }
+        };
+        // Only key events matter; a mouse would otherwise flood the listener
+        // with motion.
+        for ev in events.filter(|ev| ev.event_type() == EventType::KEY) {
+            if tx.send(DeviceEvent::Input(ev)).is_err() {
+                // The listener is gone; there is nobody left to tell.
+                return;
+            }
         }
     }
-    // Hand the node back, so the same keyboard returning — or a replacement on
+    // Hand the node back, so the same device returning — or a replacement on
     // the same path — is read again instead of ignored until restart.
     let _ = tx.send(DeviceEvent::Gone(path));
 }
@@ -867,6 +876,8 @@ fn key_name_to_code(name: &str) -> Option<KeyCode> {
         "comma" => KeyCode::KEY_COMMA,
         "dot" | "period" => KeyCode::KEY_DOT,
         "slash" => KeyCode::KEY_SLASH,
+        "mouse4" => KeyCode::BTN_SIDE,
+        "mouse5" => KeyCode::BTN_EXTRA,
         _ => return None,
     })
 }
@@ -1036,6 +1047,23 @@ mod tests {
             Some(HotkeyAction::Stop)
         ));
         assert!(handle_event(key(ctrl, 0), &mut s, m).is_none());
+    }
+
+    #[test]
+    fn mouse_side_buttons_resolve_and_drive_a_hold() {
+        assert_eq!(key_name_to_code("Mouse4"), Some(KeyCode::BTN_SIDE));
+        assert_eq!(key_name_to_code("mouse5"), Some(KeyCode::BTN_EXTRA));
+
+        let m = ActivationMode::Hold;
+        let mut s = HotkeyState::new(bind(KeyCode::BTN_SIDE, &[]), bind(KeyCode::KEY_ESC, &[]));
+        assert!(matches!(
+            handle_event(key(KeyCode::BTN_SIDE, 1), &mut s, m),
+            Some(HotkeyAction::Start)
+        ));
+        assert!(matches!(
+            handle_event(key(KeyCode::BTN_SIDE, 0), &mut s, m),
+            Some(HotkeyAction::Stop)
+        ));
     }
 
     fn codes(set: &[KeyCode]) -> AttributeSet<KeyCode> {

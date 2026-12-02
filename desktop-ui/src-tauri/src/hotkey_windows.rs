@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Windows global hotkey detection via a low-level keyboard hook.
+//! Windows global hotkey detection via low-level keyboard and mouse hooks.
 //!
 //! `tauri-plugin-global-shortcut` cannot serve this app on Windows: it reports
 //! a single "activated" callback, so there is no key *release* to end a
@@ -8,10 +8,9 @@
 //! every key on the machine, which is the only Windows API that can express
 //! both activation modes.
 //!
-//! Unlike the Linux backend this does **not** take the keyboard away from the
-//! rest of the desktop. The hook observes the stream and forwards everything
-//! it did not match, so there is no passthrough device to maintain and no way
-//! for a crash here to freeze the machine's input.
+//! The hooks observe the stream and forward everything they did not match, so
+//! there is no passthrough device to maintain. Mouse side buttons arrive as
+//! `VK_XBUTTON1`/`VK_XBUTTON2` and go through the same state machine as keys.
 //!
 //! The decision core below is deliberately free of Win32 types and compiles on
 //! every platform, so the activation-mode state machine is unit-tested on the
@@ -37,6 +36,8 @@ const VK_LMENU: Vk = 0xA4;
 const VK_RMENU: Vk = 0xA5;
 const VK_LWIN: Vk = 0x5B;
 const VK_RWIN: Vk = 0x5C;
+const VK_XBUTTON1: Vk = 0x05;
+const VK_XBUTTON2: Vk = 0x06;
 
 /// Sentinel for "no cancel key bound", mirroring the Linux backend's use of
 /// `KEY_RESERVED`. `0x00` is not an assignable virtual-key code.
@@ -101,6 +102,8 @@ pub(crate) fn key_name_to_vk(name: &str) -> Option<Vk> {
         "comma" => 0xBC,
         "dot" | "period" => 0xBE,
         "slash" => 0xBF,
+        "mouse4" => VK_XBUTTON1,
+        "mouse5" => VK_XBUTTON2,
         _ => alphanumeric_or_function_key(&lower)?,
     })
 }
@@ -381,6 +384,34 @@ mod tests {
 
     fn state(mods: Vec<Modifier>, key: &str, mode: ActivationMode) -> WinHotkeyState {
         WinHotkeyState::new(WinSnapshot::from_config(&config(mods, key), mode).unwrap())
+    }
+
+    /// The hook swallows a matched side button, so the browser's Back never
+    /// sees it, and the release follows the press.
+    #[test]
+    fn a_bound_mouse_button_holds_and_is_swallowed() {
+        assert_eq!(key_name_to_vk("Mouse4"), Some(VK_XBUTTON1));
+        assert_eq!(key_name_to_vk("mouse5"), Some(VK_XBUTTON2));
+
+        let mut s = state(vec![], "mouse4", ActivationMode::Hold);
+        assert_eq!(
+            s.handle(VK_XBUTTON1, true),
+            Decision {
+                action: Some(HotkeyAction::Start),
+                swallow: true
+            }
+        );
+        assert_eq!(
+            s.handle(VK_XBUTTON1, false),
+            Decision {
+                action: Some(HotkeyAction::Stop),
+                swallow: true
+            }
+        );
+        assert!(
+            !s.handle(VK_XBUTTON2, true).swallow,
+            "an unbound button passes"
+        );
     }
 
     #[test]

@@ -22,7 +22,7 @@ msgstr "— altere quando quiser em Configurações › Ditado."
 msgid "“{0}” will stop expanding. The template text is not recoverable."
 msgstr "“{0}” deixará de ser expandido. O texto do modelo não pode ser recuperado."
 
-#: src/features/settings/components/hotkey-utils.ts:170
+#: src/features/settings/components/hotkey-utils.ts:184
 msgid "\"{triggerKey}\" isn't supported as a hotkey."
 msgstr "“{triggerKey}” não é aceita como atalho."
 
@@ -536,7 +536,7 @@ msgstr "Código e comunicação entre desenvolvedores"
 msgid "Collapse sidebar"
 msgstr "Recolher barra lateral"
 
-#: src/features/settings/components/hotkey-utils.ts:159
+#: src/features/settings/components/hotkey-utils.ts:173
 msgid "Combo must include a non-modifier key."
 msgstr "A combinação precisa incluir uma tecla que não seja modificadora."
 
@@ -656,7 +656,7 @@ msgstr "Ctrl+Space"
 msgid "Cue volume"
 msgstr "Volume dos avisos"
 
-#: src/features/settings/components/key-capture-input.tsx:133
+#: src/features/settings/components/key-capture-input.tsx:155
 msgid "Current binding: {value}. Click to change."
 msgstr "Atalho atual: {value}. Clique para alterar."
 
@@ -1762,11 +1762,11 @@ msgstr "Canto ou borda predefinida onde o indicador começa."
 msgid "Press"
 msgstr "Pressione"
 
-#: src/features/settings/components/key-capture-input.tsx:132
+#: src/features/settings/components/key-capture-input.tsx:154
 msgid "Press keys to set hotkey. Hold Escape to cancel, or click again to keep the current one"
 msgstr "Pressione teclas para definir o atalho. Segure Esc para cancelar, ou clique de novo para manter o atual"
 
-#: src/features/settings/components/key-capture-input.tsx:150
+#: src/features/settings/components/key-capture-input.tsx:172
 msgid "Press keys…"
 msgstr "Pressione teclas…"
 
@@ -1774,7 +1774,7 @@ msgstr "Pressione teclas…"
 msgid "Press the hotkey to start, press again to stop. Easiest for longer dictations."
 msgstr "Pressione o atalho para começar e de novo para parar. Mais fácil para ditados longos."
 
-#: src/features/settings/components/key-capture-input.tsx:159
+#: src/features/settings/components/key-capture-input.tsx:181
 msgid "Press your combo — hold Esc or click away to cancel"
 msgstr "Pressione sua combinação — segure Esc ou clique fora para cancelar"
 
@@ -2101,7 +2101,7 @@ msgstr "Algarismos isolados também"
 msgid "Single digits too (\"two things\" → \"2 things\")"
 msgstr "Algarismos isolados também (\"duas coisas\" → \"2 coisas\")"
 
-#: src/features/settings/components/hotkey-utils.ts:166
+#: src/features/settings/components/hotkey-utils.ts:180
 msgid "Single letter keys require at least one modifier (Ctrl, Shift, Alt, or Meta)."
 msgstr "Teclas de uma única letra exigem ao menos um modificador (Ctrl, Shift, Alt ou Meta)."
 

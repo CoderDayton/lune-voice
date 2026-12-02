@@ -22,7 +22,7 @@ msgstr "— это можно изменить в любой момент в р�
 msgid "“{0}” will stop expanding. The template text is not recoverable."
 msgstr "«{0}» больше не будет разворачиваться. Текст шаблона восстановить нельзя."
 
-#: src/features/settings/components/hotkey-utils.ts:170
+#: src/features/settings/components/hotkey-utils.ts:184
 msgid "\"{triggerKey}\" isn't supported as a hotkey."
 msgstr "«{triggerKey}» не поддерживается в качестве горячей клавиши."
 
@@ -536,7 +536,7 @@ msgstr "Код и общение разработчиков"
 msgid "Collapse sidebar"
 msgstr "Свернуть боковую панель"
 
-#: src/features/settings/components/hotkey-utils.ts:159
+#: src/features/settings/components/hotkey-utils.ts:173
 msgid "Combo must include a non-modifier key."
 msgstr "В сочетании должна быть клавиша, не являющаяся модификатором."
 
@@ -656,7 +656,7 @@ msgstr "Ctrl+Space"
 msgid "Cue volume"
 msgstr "Громкость сигналов"
 
-#: src/features/settings/components/key-capture-input.tsx:133
+#: src/features/settings/components/key-capture-input.tsx:155
 msgid "Current binding: {value}. Click to change."
 msgstr "Текущее сочетание: {value}. Нажмите, чтобы изменить."
 
@@ -1762,11 +1762,11 @@ msgstr "Угол или край экрана, в котором изначал�
 msgid "Press"
 msgstr "Нажмите"
 
-#: src/features/settings/components/key-capture-input.tsx:132
+#: src/features/settings/components/key-capture-input.tsx:154
 msgid "Press keys to set hotkey. Hold Escape to cancel, or click again to keep the current one"
 msgstr "Нажмите клавиши, чтобы задать сочетание. Удерживайте Esc для отмены или нажмите ещё раз, чтобы оставить текущее"
 
-#: src/features/settings/components/key-capture-input.tsx:150
+#: src/features/settings/components/key-capture-input.tsx:172
 msgid "Press keys…"
 msgstr "Нажмите клавиши…"
 
@@ -1774,7 +1774,7 @@ msgstr "Нажмите клавиши…"
 msgid "Press the hotkey to start, press again to stop. Easiest for longer dictations."
 msgstr "Нажмите сочетание, чтобы начать, и ещё раз — чтобы остановить. Удобнее всего для длинных диктовок."
 
-#: src/features/settings/components/key-capture-input.tsx:159
+#: src/features/settings/components/key-capture-input.tsx:181
 msgid "Press your combo — hold Esc or click away to cancel"
 msgstr "Нажмите своё сочетание — удерживайте Esc или щёлкните мимо, чтобы отменить"
 
@@ -2101,7 +2101,7 @@ msgstr "Одиночные цифры тоже"
 msgid "Single digits too (\"two things\" → \"2 things\")"
 msgstr "Одиночные цифры тоже («two things» → «2 things»)"
 
-#: src/features/settings/components/hotkey-utils.ts:166
+#: src/features/settings/components/hotkey-utils.ts:180
 msgid "Single letter keys require at least one modifier (Ctrl, Shift, Alt, or Meta)."
 msgstr "Для однобуквенных клавиш нужен хотя бы один модификатор (Ctrl, Shift, Alt или Meta)."
 

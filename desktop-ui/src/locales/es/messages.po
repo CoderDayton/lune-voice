@@ -22,7 +22,7 @@ msgstr "— cámbialo cuando quieras en Configuración › Dictado."
 msgid "“{0}” will stop expanding. The template text is not recoverable."
 msgstr "«{0}» dejará de expandirse. El texto de la plantilla no se puede recuperar."
 
-#: src/features/settings/components/hotkey-utils.ts:170
+#: src/features/settings/components/hotkey-utils.ts:184
 msgid "\"{triggerKey}\" isn't supported as a hotkey."
 msgstr "«{triggerKey}» no se admite como atajo."
 
@@ -536,7 +536,7 @@ msgstr "Código y comunicación entre desarrolladores"
 msgid "Collapse sidebar"
 msgstr "Contraer barra lateral"
 
-#: src/features/settings/components/hotkey-utils.ts:159
+#: src/features/settings/components/hotkey-utils.ts:173
 msgid "Combo must include a non-modifier key."
 msgstr "La combinación debe incluir una tecla que no sea modificadora."
 
@@ -656,7 +656,7 @@ msgstr "Ctrl+Space"
 msgid "Cue volume"
 msgstr "Volumen del aviso"
 
-#: src/features/settings/components/key-capture-input.tsx:133
+#: src/features/settings/components/key-capture-input.tsx:155
 msgid "Current binding: {value}. Click to change."
 msgstr "Asignación actual: {value}. Haz clic para cambiarla."
 
@@ -1762,11 +1762,11 @@ msgstr "Esquina o borde predefinido donde aparece el indicador."
 msgid "Press"
 msgstr "Pulsa"
 
-#: src/features/settings/components/key-capture-input.tsx:132
+#: src/features/settings/components/key-capture-input.tsx:154
 msgid "Press keys to set hotkey. Hold Escape to cancel, or click again to keep the current one"
 msgstr "Pulsa teclas para definir el atajo. Mantén Esc para cancelar, o haz clic de nuevo para conservar el actual"
 
-#: src/features/settings/components/key-capture-input.tsx:150
+#: src/features/settings/components/key-capture-input.tsx:172
 msgid "Press keys…"
 msgstr "Pulsa teclas…"
 
@@ -1774,7 +1774,7 @@ msgstr "Pulsa teclas…"
 msgid "Press the hotkey to start, press again to stop. Easiest for longer dictations."
 msgstr "Pulsa el atajo para empezar y otra vez para parar. Lo más cómodo para dictados largos."
 
-#: src/features/settings/components/key-capture-input.tsx:159
+#: src/features/settings/components/key-capture-input.tsx:181
 msgid "Press your combo — hold Esc or click away to cancel"
 msgstr "Pulsa tu combinación — mantén Esc o haz clic fuera para cancelar"
 
@@ -2101,7 +2101,7 @@ msgstr "También dígitos sueltos"
 msgid "Single digits too (\"two things\" → \"2 things\")"
 msgstr "También dígitos sueltos (\"dos cosas\" → \"2 cosas\")"
 
-#: src/features/settings/components/hotkey-utils.ts:166
+#: src/features/settings/components/hotkey-utils.ts:180
 msgid "Single letter keys require at least one modifier (Ctrl, Shift, Alt, or Meta)."
 msgstr "Las teclas de una sola letra necesitan al menos un modificador (Ctrl, Mayús, Alt o Meta)."
 

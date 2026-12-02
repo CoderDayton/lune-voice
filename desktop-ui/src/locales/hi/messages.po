@@ -22,7 +22,7 @@ msgstr "— इसे कभी भी सेटिंग्स › डिक्
 msgid "“{0}” will stop expanding. The template text is not recoverable."
 msgstr "“{0}” अब टेक्स्ट में नहीं बदलेगा। टेम्पलेट का टेक्स्ट वापस नहीं मिल सकेगा।"
 
-#: src/features/settings/components/hotkey-utils.ts:170
+#: src/features/settings/components/hotkey-utils.ts:184
 msgid "\"{triggerKey}\" isn't supported as a hotkey."
 msgstr "“{triggerKey}” हॉटकी के रूप में समर्थित नहीं है।"
 
@@ -536,7 +536,7 @@ msgstr "कोड और डेवलपर संवाद"
 msgid "Collapse sidebar"
 msgstr "साइडबार छोटा करें"
 
-#: src/features/settings/components/hotkey-utils.ts:159
+#: src/features/settings/components/hotkey-utils.ts:173
 msgid "Combo must include a non-modifier key."
 msgstr "संयोजन में कम से कम एक ऐसी कुंजी होनी चाहिए जो मॉडिफ़ायर न हो।"
 
@@ -656,7 +656,7 @@ msgstr "Ctrl+Space"
 msgid "Cue volume"
 msgstr "ध्वनि संकेत वॉल्यूम"
 
-#: src/features/settings/components/key-capture-input.tsx:133
+#: src/features/settings/components/key-capture-input.tsx:155
 msgid "Current binding: {value}. Click to change."
 msgstr "मौजूदा शॉर्टकट: {value}। बदलने के लिए क्लिक करें।"
 
@@ -1762,11 +1762,11 @@ msgstr "वह पूर्वनिर्धारित कोना या �
 msgid "Press"
 msgstr "डिक्टेशन शुरू करने के लिए"
 
-#: src/features/settings/components/key-capture-input.tsx:132
+#: src/features/settings/components/key-capture-input.tsx:154
 msgid "Press keys to set hotkey. Hold Escape to cancel, or click again to keep the current one"
 msgstr "हॉटकी सेट करने के लिए कुंजियाँ दबाएँ। रद्द करने के लिए Esc दबाए रखें, या मौजूदा रखने के लिए फिर से क्लिक करें"
 
-#: src/features/settings/components/key-capture-input.tsx:150
+#: src/features/settings/components/key-capture-input.tsx:172
 msgid "Press keys…"
 msgstr "कुंजियाँ दबाएँ…"
 
@@ -1774,7 +1774,7 @@ msgstr "कुंजियाँ दबाएँ…"
 msgid "Press the hotkey to start, press again to stop. Easiest for longer dictations."
 msgstr "शुरू करने के लिए हॉटकी दबाएँ, रोकने के लिए फिर दबाएँ। लंबे डिक्टेशन के लिए सबसे आसान।"
 
-#: src/features/settings/components/key-capture-input.tsx:159
+#: src/features/settings/components/key-capture-input.tsx:181
 msgid "Press your combo — hold Esc or click away to cancel"
 msgstr "अपना संयोजन दबाएँ — रद्द करने के लिए Esc दबाए रखें या बाहर क्लिक करें"
 
@@ -2101,7 +2101,7 @@ msgstr "एकल अंक भी"
 msgid "Single digits too (\"two things\" → \"2 things\")"
 msgstr "एकल अंक भी (\"two things\" → \"2 things\")"
 
-#: src/features/settings/components/hotkey-utils.ts:166
+#: src/features/settings/components/hotkey-utils.ts:180
 msgid "Single letter keys require at least one modifier (Ctrl, Shift, Alt, or Meta)."
 msgstr "एकल अक्षर वाली कुंजियों के लिए कम से कम एक मॉडिफ़ायर चाहिए (Ctrl, Shift, Alt या Meta)।"
 

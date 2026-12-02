@@ -392,8 +392,9 @@ under XWayland so the pill can position itself and stay on top.
 Hotkeys are global and don't need a shortcut set up in your desktop. On Linux
 the app reads the keyboards directly through evdev without taking them over,
 so the focused app also receives the hotkey: pick a combination it doesn't
-use. On Windows a low-level keyboard hook hides the matched combination from
-apps. Record a combination in Settings instead of editing this by hand.
+use. On Windows low-level keyboard and mouse hooks hide the matched
+combination from apps. Record a combination in Settings instead of editing
+this by hand.
 
 ```toml
 [hotkey]
@@ -404,7 +405,33 @@ cancel_dictation = { modifiers = [], key = "Escape" }
 | Field | Type | Description |
 |-------|------|-------------|
 | `modifiers` | list | Combination of `"Ctrl"`, `"Shift"`, `"Alt"`, `"Meta"` |
-| `key` | string | Key name (e.g., `"Space"`, `"Escape"`, `"F5"`) |
+| `key` | string | Key name (e.g., `"Space"`, `"Escape"`, `"F5"`), or a mouse side button: `"Mouse4"` (usually Back) or `"Mouse5"` (usually Forward) |
+
+On Linux the side button still reaches apps, so `Mouse4` also goes Back in a
+browser. Reading a mouse needs access to its `/dev/input` node, which the
+`input` group grants.
+
+### Binding through your desktop
+
+A running Lune Voice also takes commands from a second launch:
+
+```sh
+lune-voice --start    # start dictating
+lune-voice --stop     # stop and deliver
+lune-voice --toggle   # start, or stop if dictating
+```
+
+Bind these in your desktop and it consumes the key or button, so no app sees
+it. Hyprland, which reports releases, can hold to talk:
+
+```ini
+bind = , mouse:275, exec, lune-voice --start
+bindr = , mouse:275, exec, lune-voice --stop
+```
+
+Sway does the same with `bindsym --no-repeat` and `bindsym --release`. KDE
+custom shortcuts report only the press, so use `--toggle` there. When Lune
+Voice isn't running, the command starts it instead.
 
 ---
 

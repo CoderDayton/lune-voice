@@ -217,7 +217,8 @@ const PKEXEC_TIMEOUT: Duration = Duration::from_secs(120);
 /// apply, the access check afterwards reports that a reboot is needed.
 const APPLY_UDEV_RULES: &str = "udevadm control --reload-rules; \
      udevadm trigger --subsystem-match=misc --sysname-match=uinput; \
-     udevadm trigger --subsystem-match=input --property-match=ID_INPUT_KEYBOARD=1; exit 0";
+     udevadm trigger --subsystem-match=input --property-match=ID_INPUT_KEYBOARD=1; \
+     udevadm trigger --subsystem-match=input --property-match=ID_INPUT_MOUSE=1; exit 0";
 
 /// Root half of [`grant_uinput_access`], run as `pkexec /bin/sh -c`: write
 /// the rule from stdin, then apply it. One `pkexec` is one password prompt,
@@ -1287,6 +1288,12 @@ mod tests {
                 "{script}"
             );
             assert!(
+                triggers
+                    .iter()
+                    .any(|t| t.contains("--property-match=ID_INPUT_MOUSE=1")),
+                "{script}"
+            );
+            assert!(
                 triggers.iter().all(|t| t.contains("--subsystem-match=")),
                 "{script}"
             );
@@ -1294,12 +1301,17 @@ mod tests {
     }
 
     #[test]
-    fn the_rule_grants_keyboards() {
-        assert!(super::UDEV_RULE.lines().any(|line| {
-            line.contains(r#"SUBSYSTEM=="input""#)
-                && line.contains(r#"ENV{ID_INPUT_KEYBOARD}=="1""#)
-                && line.contains(r#"TAG+="uaccess""#)
-        }));
+    fn the_rule_grants_keyboards_and_mice() {
+        for property in ["ID_INPUT_KEYBOARD", "ID_INPUT_MOUSE"] {
+            assert!(
+                super::UDEV_RULE.lines().any(|line| {
+                    line.contains(r#"SUBSYSTEM=="input""#)
+                        && line.contains(&format!(r#"ENV{{{property}}}=="1""#))
+                        && line.contains(r#"TAG+="uaccess""#)
+                }),
+                "{property}"
+            );
+        }
     }
 
     const KEYCHRON_KEYBOARD: &str =

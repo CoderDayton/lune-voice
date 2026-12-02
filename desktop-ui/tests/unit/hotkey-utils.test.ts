@@ -1,7 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import { describe, expect, test } from "bun:test";
-import { buildCombo, validateCombo } from "../../src/features/settings/components/hotkey-utils";
+import {
+  buildCombo,
+  buildMouseCombo,
+  validateCombo,
+} from "../../src/features/settings/components/hotkey-utils";
 
 function makeKeyEvent(overrides: Partial<KeyboardEvent> = {}): KeyboardEvent {
   return {
@@ -77,7 +81,40 @@ describe("buildCombo", () => {
   });
 });
 
+function makeMouseEvent(overrides: Partial<MouseEvent> = {}): MouseEvent {
+  return {
+    button: 0,
+    ctrlKey: false,
+    shiftKey: false,
+    altKey: false,
+    metaKey: false,
+    ...overrides,
+  } as MouseEvent;
+}
+
+describe("buildMouseCombo", () => {
+  test("maps the side buttons to Mouse4 and Mouse5", () => {
+    expect(buildMouseCombo(makeMouseEvent({ button: 3 }))).toBe("Mouse4");
+    expect(buildMouseCombo(makeMouseEvent({ button: 4 }))).toBe("Mouse5");
+  });
+
+  test("keeps held modifiers", () => {
+    expect(buildMouseCombo(makeMouseEvent({ button: 3, ctrlKey: true }))).toBe("Ctrl+Mouse4");
+  });
+
+  test("ignores the primary, middle and secondary buttons", () => {
+    for (const button of [0, 1, 2]) {
+      expect(buildMouseCombo(makeMouseEvent({ button }))).toBeNull();
+    }
+  });
+});
+
 describe("validateCombo", () => {
+  test("accepts a bare mouse side button", () => {
+    expect(validateCombo("Mouse4")).toBeNull();
+    expect(validateCombo("Ctrl+Mouse5")).toBeNull();
+  });
+
   test("accepts valid combos with modifier + letter", () => {
     expect(validateCombo("Ctrl+Space")).toBeNull();
     expect(validateCombo("Ctrl+Shift+F5")).toBeNull();

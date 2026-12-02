@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The Win32 half of the Windows hotkey backend: a `WH_KEYBOARD_LL` hook and
-//! the thread that pumps messages for it.
+//! The Win32 half of the Windows hotkey backend: `WH_KEYBOARD_LL` and
+//! `WH_MOUSE_LL` hooks and the thread that pumps messages for them.
 //!
 //! Everything that decides *what a key means* lives in the parent module and
 //! is portable. This file only moves bytes between Win32 and that state
@@ -27,13 +27,14 @@ use tracing::{info, warn};
 
 use windows_sys::Win32::Foundation::{LPARAM, LRESULT, WPARAM};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    CallNextHookEx, DispatchMessageW, GetMessageW, KBDLLHOOKSTRUCT, MSG, SetWindowsHookExW,
-    TranslateMessage, WH_KEYBOARD_LL, WM_KEYDOWN, WM_KEYUP, WM_SYSKEYDOWN, WM_SYSKEYUP,
+    CallNextHookEx, DispatchMessageW, GetMessageW, KBDLLHOOKSTRUCT, MSG, MSLLHOOKSTRUCT,
+    SetWindowsHookExW, TranslateMessage, WH_KEYBOARD_LL, WH_MOUSE_LL, WM_KEYDOWN, WM_KEYUP,
+    WM_SYSKEYDOWN, WM_SYSKEYUP, WM_XBUTTONDOWN, WM_XBUTTONUP,
 };
 
 use lune_core::config::{ActivationMode, HotkeyConfig};
 
-use super::{Vk, WinHotkeyState, WinSnapshot};
+use super::{VK_XBUTTON1, VK_XBUTTON2, Vk, WinHotkeyState, WinSnapshot};
 use crate::hotkey::{HotkeyBackend, HotkeySink};
 
 /// `nCode` value that means "this is a real event, act on it". Any negative
@@ -46,6 +47,12 @@ const HC_ACTION: i32 = 0;
 /// Ctrl+V paste chord. Feeding those back into the state machine would let a
 /// dictation's own delivery look like the user pressing modifiers.
 const LLKHF_INJECTED: u32 = 0x10;
+
+/// `MSLLHOOKSTRUCT::flags` bit marking a synthesised mouse event.
+const LLMHF_INJECTED: u32 = 0x01;
+
+/// High word of `MSLLHOOKSTRUCT::mouseData` for the first X button.
+const XBUTTON1: u32 = 0x0001;
 
 /// Swallow the key: return non-zero instead of chaining.
 const SWALLOW: LRESULT = 1;
@@ -140,27 +147,66 @@ unsafe extern "system" fn keyboard_proc(code: i32, wparam: WPARAM, lparam: LPARA
         return unsafe { CallNextHookEx(std::ptr::null_mut(), code, wparam, lparam) };
     }
 
-    let swallow = STATE.with(|state| {
-        let Ok(mut state) = state.try_borrow_mut() else {
-            // Re-entered while borrowed. Impossible on one thread that never
-            // re-enters, but a panic here would take the hook down and with it
-            // every hotkey, so the safe answer is to pass the key through.
-            return false;
-        };
-        let Some(state) = state.as_mut() else {
-            return false;
-        };
-
-        let Some(pressed) = transition(wparam) else {
-            return false;
-        };
+    let swallow = transition(wparam).is_some_and(|pressed| {
         // SAFETY: `code >= HC_ACTION` guarantees `lparam` is a live
         // `KBDLLHOOKSTRUCT` for the duration of this call.
         let event = unsafe { &*(lparam as *const KBDLLHOOKSTRUCT) };
-        if event.flags & LLKHF_INJECTED != 0 {
+        event.flags & LLKHF_INJECTED == 0
+            && Vk::try_from(event.vkCode).is_ok_and(|vk| feed(vk, pressed))
+    });
+
+    if swallow {
+        return SWALLOW;
+    }
+    unsafe { CallNextHookEx(std::ptr::null_mut(), code, wparam, lparam) }
+}
+
+/// The mouse hook callback. Runs for every pointer event on the machine, so
+/// anything that is not an X-button transition leaves at once.
+///
+/// # Safety
+/// Called by Windows with `lparam` pointing to a valid `MSLLHOOKSTRUCT` for
+/// the lifetime of the call whenever `code == HC_ACTION`.
+unsafe extern "system" fn mouse_proc(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+    if code < HC_ACTION {
+        return unsafe { CallNextHookEx(std::ptr::null_mut(), code, wparam, lparam) };
+    }
+
+    let pressed = match wparam as u32 {
+        WM_XBUTTONDOWN => Some(true),
+        WM_XBUTTONUP => Some(false),
+        _ => None,
+    };
+    let swallow = pressed.is_some_and(|pressed| {
+        // SAFETY: `code >= HC_ACTION` guarantees `lparam` is a live
+        // `MSLLHOOKSTRUCT` for the duration of this call.
+        let event = unsafe { &*(lparam as *const MSLLHOOKSTRUCT) };
+        let vk = if event.mouseData >> 16 == XBUTTON1 {
+            VK_XBUTTON1
+        } else {
+            VK_XBUTTON2
+        };
+        event.flags & LLMHF_INJECTED == 0 && feed(vk, pressed)
+    });
+
+    if swallow {
+        return SWALLOW;
+    }
+    unsafe { CallNextHookEx(std::ptr::null_mut(), code, wparam, lparam) }
+}
+
+/// Feed one transition to the state machine, publish its action, and report
+/// whether to swallow the event. Shared by both hooks, which run on the same
+/// thread.
+fn feed(vk: Vk, pressed: bool) -> bool {
+    STATE.with(|state| {
+        let Ok(mut state) = state.try_borrow_mut() else {
+            // Re-entered while borrowed. Impossible on one thread that never
+            // re-enters, but a panic here would take the hook down and with it
+            // every hotkey, so the safe answer is to pass the event through.
             return false;
-        }
-        let Ok(vk) = Vk::try_from(event.vkCode) else {
+        };
+        let Some(state) = state.as_mut() else {
             return false;
         };
 
@@ -176,12 +222,7 @@ unsafe extern "system" fn keyboard_proc(code: i32, wparam: WPARAM, lparam: LPARA
             state.sink.emit(action);
         }
         decision.swallow
-    });
-
-    if swallow {
-        return SWALLOW;
-    }
-    unsafe { CallNextHookEx(std::ptr::null_mut(), code, wparam, lparam) }
+    })
 }
 
 // ─── Entry point ─────────────────────────────────────────────────────────────
@@ -252,7 +293,16 @@ fn run_hook(
     let _ = installed.send(true);
     info!("low-level keyboard hook installed");
 
-    // The hook only fires while this thread pumps messages. Nothing posts to
+    // SAFETY: as above.
+    let mouse =
+        unsafe { SetWindowsHookExW(WH_MOUSE_LL, Some(mouse_proc), std::ptr::null_mut(), 0) };
+    if mouse.is_null() {
+        warn!("mouse hook failed; Mouse4/Mouse5 hotkeys are off");
+    } else {
+        info!("low-level mouse hook installed");
+    }
+
+    // The hooks only fire while this thread pumps messages. Nothing posts to
     // this thread, so the loop exists purely to keep the callback alive.
     let mut msg = MSG {
         hwnd: std::ptr::null_mut(),

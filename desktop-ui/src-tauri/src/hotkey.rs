@@ -33,6 +33,18 @@ pub enum HotkeyAction {
     Cancel,
 }
 
+/// The hotkey action a second launch asks the running app for:
+/// `lune-voice --start|--stop|--toggle`. Lets a desktop's own key or mouse
+/// binding drive dictation, which also keeps the binding from apps.
+pub fn cli_action(args: &[String]) -> Option<HotkeyAction> {
+    args.iter().skip(1).find_map(|arg| match arg.as_str() {
+        "--start" => Some(HotkeyAction::Start),
+        "--stop" => Some(HotkeyAction::Stop),
+        "--toggle" => Some(HotkeyAction::Toggle),
+        _ => None,
+    })
+}
+
 // ─── Intent channel ──────────────────────────────────────────────────────────
 //
 // The listener thread carries two obligations with very different weights.
@@ -339,6 +351,12 @@ impl HotkeyController {
         self.plugin.rebind(config)
     }
 
+    /// Publish an action as if a hotkey had produced it.
+    pub fn emit(&self, action: HotkeyAction) {
+        let state = self.state.lock().unwrap_or_else(|e| e.into_inner());
+        state.sink.emit(action);
+    }
+
     /// Whether push-to-talk works right now.
     ///
     /// Only a native listener reports key releases. Without one the plugin
@@ -383,6 +401,31 @@ impl HotkeyController {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn args(list: &[&str]) -> Vec<String> {
+        list.iter().map(|s| s.to_string()).collect()
+    }
+
+    #[test]
+    fn a_second_launch_maps_its_flag_to_an_action() {
+        let cases = [
+            ("--start", HotkeyAction::Start),
+            ("--stop", HotkeyAction::Stop),
+            ("--toggle", HotkeyAction::Toggle),
+        ];
+        for (flag, action) in cases {
+            assert_eq!(cli_action(&args(&["lune-voice", flag])), Some(action));
+        }
+    }
+
+    /// A plain relaunch only focuses the window; the program name itself is
+    /// never read as a flag.
+    #[test]
+    fn a_launch_without_a_command_is_not_an_action() {
+        assert_eq!(cli_action(&args(&["lune-voice"])), None);
+        assert_eq!(cli_action(&args(&["--toggle"])), None);
+        assert_eq!(cli_action(&args(&["lune-voice", "--version"])), None);
+    }
 
     /// Fill the channel without consuming anything, leaving the sink in the
     /// state that used to freeze the keyboard.

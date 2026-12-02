@@ -11,6 +11,7 @@ First release, for Linux and Windows.
 ### Dictation
 
 - Hotkey-bounded dictation, toggle or push-to-talk hold, `Ctrl+Space` by default, with a separate cancel key. The hotkey is global and the text lands in whatever window has focus
+- Mouse side buttons (`Mouse4`, `Mouse5`) work as the hotkey. On Linux the button still reaches apps, so a desktop binding to `lune-voice --start`, `--stop` or `--toggle` is the way to keep it from them
 - Two on-device speech engines:
   - **Whisper** (whisper.cpp) in four sizes: Base (82 MB), Small (190 MB), Medium (539 MB, the default) and Large v3 Turbo (874 MB)
   - **Parakeet** (NVIDIA Parakeet TDT 0.6B v3) in 669 MB (q8_0, recommended) or 416 MB (q4_k). Many times faster than Whisper on a CPU, and punctuates and capitalizes by itself. It cannot report which language it heard, so it has no Auto-detect: the selector lists only its 25 European languages and switching to it picks your system language (or English)
@@ -44,7 +45,7 @@ First release, for Linux and Windows.
 ### Platforms
 
 - **Linux** (X11 or Wayland): evdev hotkey that reads the keyboards without grabbing them, and focused-window detection on Hyprland, Sway, `wlr-foreign-toplevel` compositors, COSMIC, KDE and GNOME, with xdotool on X11. On compositors without `wlr-layer-shell`, such as GNOME, the app runs under XWayland. Ships as `.deb`, `.rpm`, `.AppImage` and a portable `.tar.gz`. The `.deb` and `.rpm` install the udev rule for `/dev/uinput` and keyboard access, so packaged installs never ask for a password
-- **Windows** 10/11: low-level keyboard hook and an NSIS installer. If one of the app's own windows took focus, focus goes back to the target window before delivery
+- **Windows** 10/11: low-level keyboard and mouse hooks and an NSIS installer. If one of the app's own windows took focus, focus goes back to the target window before delivery
 - In-app updates for the `.deb`, `.rpm`, `.AppImage` and Windows installer. The portable `.tar.gz` announces a new version and links to the download instead of asking for root. The check on launch is off by default, so the app makes no network request until you turn it on or check by hand
 
 ### GPU

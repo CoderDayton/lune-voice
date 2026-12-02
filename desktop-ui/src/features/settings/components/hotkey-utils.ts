@@ -13,13 +13,25 @@ export function buildCombo(event: KeyboardEvent): string | null {
   const key = normalizeKey(event.key);
   if (!key) return null;
 
+  return withModifiers(event, key);
+}
+
+/** `MouseEvent.button` values of the side buttons the backend can bind. */
+const MOUSE_BUTTONS: Readonly<Record<number, string>> = { 3: 'Mouse4', 4: 'Mouse5' };
+
+/** Build a combo from a mouse side button (e.g. "Mouse4"); null for any other button. */
+export function buildMouseCombo(event: MouseEvent): string | null {
+  const key = MOUSE_BUTTONS[event.button];
+  return key ? withModifiers(event, key) : null;
+}
+
+function withModifiers(event: KeyboardEvent | MouseEvent, key: string): string {
   const parts: string[] = [];
   if (event.ctrlKey) parts.push('Ctrl');
   if (event.shiftKey) parts.push('Shift');
   if (event.altKey) parts.push('Alt');
   if (event.metaKey) parts.push('Meta');
   parts.push(key);
-
   return parts.join('+');
 }
 
@@ -143,6 +155,8 @@ const SUPPORTED_KEYS = new Set([
   'dot',
   'period',
   'slash',
+  'mouse4',
+  'mouse5',
 ]);
 
 /**

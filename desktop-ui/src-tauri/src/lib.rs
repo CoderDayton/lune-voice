@@ -300,7 +300,15 @@ pub fn run() {
     }
 
     tauri::Builder::default()
-        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+        .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
+            if let Some(action) = hotkey::cli_action(&args) {
+                if let Some(controller) =
+                    app.try_state::<std::sync::Arc<hotkey::HotkeyController>>()
+                {
+                    controller.emit(action);
+                }
+                return;
+            }
             create_or_focus_main_window(app);
         }))
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())

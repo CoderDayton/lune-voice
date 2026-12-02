@@ -4,7 +4,7 @@ import type { MessageDescriptor } from '@lingui/core';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { useEffect, useRef, useState } from 'react';
 import { cn } from '../../../lib/cn';
-import { buildCombo, validateCombo } from './hotkey-utils';
+import { buildCombo, buildMouseCombo, validateCombo } from './hotkey-utils';
 
 /** How long a bare Escape must be held before it aborts the capture. */
 const CANCEL_HOLD_MS = 600;
@@ -87,12 +87,32 @@ export function KeyCaptureInput({
       commit('Escape');
     }
 
+    function handleMouseDown(event: MouseEvent) {
+      const combo = buildMouseCombo(event);
+      if (!combo) return;
+      event.preventDefault();
+      event.stopPropagation();
+      clearHold();
+      commit(combo);
+    }
+
+    // A side button's release is the webview's Back; keep it from navigating.
+    function blockSideButton(event: MouseEvent) {
+      if (buildMouseCombo(event)) event.preventDefault();
+    }
+
     window.addEventListener('keydown', handleKeyDown, { capture: true });
     window.addEventListener('keyup', handleKeyUp, { capture: true });
+    window.addEventListener('mousedown', handleMouseDown, { capture: true });
+    window.addEventListener('mouseup', blockSideButton, { capture: true });
+    window.addEventListener('auxclick', blockSideButton, { capture: true });
     return () => {
       clearHold();
       window.removeEventListener('keydown', handleKeyDown, { capture: true });
       window.removeEventListener('keyup', handleKeyUp, { capture: true });
+      window.removeEventListener('mousedown', handleMouseDown, { capture: true });
+      window.removeEventListener('mouseup', blockSideButton, { capture: true });
+      window.removeEventListener('auxclick', blockSideButton, { capture: true });
     };
   }, [listening, onChange]);
 
@@ -102,6 +122,8 @@ export function KeyCaptureInput({
     if (!listening) return;
 
     function handlePointerDown(event: PointerEvent) {
+      // A side button is a binding, not a click away.
+      if (buildMouseCombo(event)) return;
       if (containerRef.current?.contains(event.target as Node)) return;
       setPendingCombo(null);
       setValidationError(null);

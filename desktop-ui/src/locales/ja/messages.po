@@ -22,7 +22,7 @@ msgstr "— 設定 › 音声入力 でいつでも変更できます。"
 msgid "“{0}” will stop expanding. The template text is not recoverable."
 msgstr "「{0}」は展開されなくなります。テンプレートのテキストは復元できません。"
 
-#: src/features/settings/components/hotkey-utils.ts:170
+#: src/features/settings/components/hotkey-utils.ts:184
 msgid "\"{triggerKey}\" isn't supported as a hotkey."
 msgstr "「{triggerKey}」はホットキーとして使用できません。"
 
@@ -536,7 +536,7 @@ msgstr "コードと開発者間のやり取り"
 msgid "Collapse sidebar"
 msgstr "サイドバーを折りたたむ"
 
-#: src/features/settings/components/hotkey-utils.ts:159
+#: src/features/settings/components/hotkey-utils.ts:173
 msgid "Combo must include a non-modifier key."
 msgstr "修飾キー以外のキーを含める必要があります。"
 
@@ -656,7 +656,7 @@ msgstr "Ctrl+Space"
 msgid "Cue volume"
 msgstr "通知音の音量"
 
-#: src/features/settings/components/key-capture-input.tsx:133
+#: src/features/settings/components/key-capture-input.tsx:155
 msgid "Current binding: {value}. Click to change."
 msgstr "現在の割り当て: {value}。クリックして変更します。"
 
@@ -1762,11 +1762,11 @@ msgstr "インジケーターが最初に表示される既定の角または辺
 msgid "Press"
 msgstr "音声入力を始めるには"
 
-#: src/features/settings/components/key-capture-input.tsx:132
+#: src/features/settings/components/key-capture-input.tsx:154
 msgid "Press keys to set hotkey. Hold Escape to cancel, or click again to keep the current one"
 msgstr "キーを押してホットキーを設定します。Esc を長押しでキャンセル、もう一度クリックすると現在の設定を維持します"
 
-#: src/features/settings/components/key-capture-input.tsx:150
+#: src/features/settings/components/key-capture-input.tsx:172
 msgid "Press keys…"
 msgstr "キーを押してください…"
 
@@ -1774,7 +1774,7 @@ msgstr "キーを押してください…"
 msgid "Press the hotkey to start, press again to stop. Easiest for longer dictations."
 msgstr "ホットキーで開始し、もう一度押すと停止します。長い音声入力に最適です。"
 
-#: src/features/settings/components/key-capture-input.tsx:159
+#: src/features/settings/components/key-capture-input.tsx:181
 msgid "Press your combo — hold Esc or click away to cancel"
 msgstr "キーの組み合わせを押してください — Esc を長押しするか、別の場所をクリックするとキャンセルします"
 
@@ -2101,7 +2101,7 @@ msgstr "1桁の数も数字に"
 msgid "Single digits too (\"two things\" → \"2 things\")"
 msgstr "1桁の数も数字に（「two things」→「2 things」）"
 
-#: src/features/settings/components/hotkey-utils.ts:166
+#: src/features/settings/components/hotkey-utils.ts:180
 msgid "Single letter keys require at least one modifier (Ctrl, Shift, Alt, or Meta)."
 msgstr "1 文字のキーには修飾キー（Ctrl、Shift、Alt、Meta）が 1 つ以上必要です。"
 

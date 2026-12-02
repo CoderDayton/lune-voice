@@ -22,7 +22,7 @@ msgstr "— 설정 › 받아쓰기에서 언제든지 바꿀 수 있습니다."
 msgid "“{0}” will stop expanding. The template text is not recoverable."
 msgstr "“{0}”은(는) 더 이상 확장되지 않습니다. 템플릿 텍스트는 복구할 수 없습니다."
 
-#: src/features/settings/components/hotkey-utils.ts:170
+#: src/features/settings/components/hotkey-utils.ts:184
 msgid "\"{triggerKey}\" isn't supported as a hotkey."
 msgstr "'{triggerKey}' 키는 단축키로 지원되지 않습니다."
 
@@ -536,7 +536,7 @@ msgstr "코드와 개발자 커뮤니케이션"
 msgid "Collapse sidebar"
 msgstr "사이드바 접기"
 
-#: src/features/settings/components/hotkey-utils.ts:159
+#: src/features/settings/components/hotkey-utils.ts:173
 msgid "Combo must include a non-modifier key."
 msgstr "단축키에는 보조 키(Ctrl, Shift 등)가 아닌 키가 하나 이상 있어야 합니다."
 
@@ -656,7 +656,7 @@ msgstr "Ctrl+Space"
 msgid "Cue volume"
 msgstr "알림음 볼륨"
 
-#: src/features/settings/components/key-capture-input.tsx:133
+#: src/features/settings/components/key-capture-input.tsx:155
 msgid "Current binding: {value}. Click to change."
 msgstr "현재 단축키: {value}. 클릭하면 변경합니다."
 
@@ -1762,11 +1762,11 @@ msgstr "표시기가 처음 나타나는 기본 모서리 또는 가장자리입
 msgid "Press"
 msgstr "받아쓰기를 시작하려면"
 
-#: src/features/settings/components/key-capture-input.tsx:132
+#: src/features/settings/components/key-capture-input.tsx:154
 msgid "Press keys to set hotkey. Hold Escape to cancel, or click again to keep the current one"
 msgstr "키를 눌러 단축키를 설정하세요. Esc를 길게 누르면 취소되고, 다시 클릭하면 현재 설정을 유지합니다"
 
-#: src/features/settings/components/key-capture-input.tsx:150
+#: src/features/settings/components/key-capture-input.tsx:172
 msgid "Press keys…"
 msgstr "키를 누르세요…"
 
@@ -1774,7 +1774,7 @@ msgstr "키를 누르세요…"
 msgid "Press the hotkey to start, press again to stop. Easiest for longer dictations."
 msgstr "단축키를 눌러 시작하고 다시 눌러 멈춥니다. 긴 받아쓰기에 가장 편합니다."
 
-#: src/features/settings/components/key-capture-input.tsx:159
+#: src/features/settings/components/key-capture-input.tsx:181
 msgid "Press your combo — hold Esc or click away to cancel"
 msgstr "원하는 조합을 누르세요 — Esc를 길게 누르거나 바깥을 클릭하면 취소됩니다"
 
@@ -2101,7 +2101,7 @@ msgstr "한 자리 수도 숫자로"
 msgid "Single digits too (\"two things\" → \"2 things\")"
 msgstr "한 자리 수도 숫자로(\"two things\" → \"2 things\")"
 
-#: src/features/settings/components/hotkey-utils.ts:166
+#: src/features/settings/components/hotkey-utils.ts:180
 msgid "Single letter keys require at least one modifier (Ctrl, Shift, Alt, or Meta)."
 msgstr "한 글자 키에는 보조 키(Ctrl, Shift, Alt, Meta)가 하나 이상 필요합니다."
 
