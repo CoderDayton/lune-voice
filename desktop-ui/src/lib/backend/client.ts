@@ -7,6 +7,7 @@ import type {
   BackendClient,
   GpuBackendStatusDto,
   HistoryPageDto,
+  HotkeyClashesDto,
   MonitorInfoDto,
   PillSnapshotDto,
   UpdateStateDto,
@@ -40,6 +41,10 @@ const tauriBackendClient: BackendClient = {
 
   pauseHotkeys(paused: boolean) {
     return invoke<void>('pause_hotkeys', { paused });
+  },
+
+  hotkeyClashes(combo: string) {
+    return invoke<HotkeyClashesDto>('hotkey_clashes', { combo });
   },
 
   listAudioInputDevices() {

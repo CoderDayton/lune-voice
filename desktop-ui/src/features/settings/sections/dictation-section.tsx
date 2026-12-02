@@ -9,6 +9,7 @@ import {
   type DescriptiveOption,
 } from '../../../components/ui/descriptive-dropdown';
 import { backendClient } from '../../../lib/backend/client';
+import type { HotkeyClashesDto } from '../../../lib/backend/types';
 import { saveWorkspaceSetting } from '../../../store/workspace-store';
 import { KeyCaptureInput } from '../components/key-capture-input';
 import { type SettingsProps, SettingsRow, SettingsSection } from '../components/section';
@@ -16,6 +17,30 @@ import { activationModes, agcModes, localizeOptions } from '../data/settings-dat
 
 /** Empty string is the picker's sentinel for "use the system default input". */
 const DEFAULT_DEVICE = '';
+
+/**
+ * What the desktop also does on the keys of `combo`. Advisory, so a failed
+ * lookup just shows nothing.
+ */
+function useHotkeyClashes(combo: string): HotkeyClashesDto | null {
+  const [clashes, setClashes] = useState<HotkeyClashesDto | null>(null);
+  useEffect(() => {
+    let stale = false;
+    backendClient
+      .hotkeyClashes(combo)
+      .then((found) => {
+        if (!stale) setClashes(found);
+      })
+      .catch((e) => {
+        console.warn('hotkey_clashes:', e);
+        if (!stale) setClashes(null);
+      });
+    return () => {
+      stale = true;
+    };
+  }, [combo]);
+  return clashes;
+}
 
 export function DictationSection({ settings }: SettingsProps) {
   const { t, i18n } = useLingui();
@@ -51,6 +76,9 @@ export function DictationSection({ settings }: SettingsProps) {
   }, [settings]);
   const holdDegraded = settings.activationMode === 'Hold' && holdAvailable === false;
 
+  const clashes = useHotkeyClashes(settings.hotkeyToggle);
+  const clashingShortcuts = clashes?.shortcuts.join(', ') ?? '';
+
   const saved = settings.inputDevice;
   const available = devices ?? [];
   const deviceOptions: DescriptiveOption<string>[] = [
@@ -79,6 +107,7 @@ export function DictationSection({ settings }: SettingsProps) {
             <KeyCaptureInput
               value={settings.hotkeyToggle}
               onChange={(combo) => void saveWorkspaceSetting('hotkeyToggle', combo)}
+              allowModifierOnly
             />
           }
         />
@@ -94,7 +123,11 @@ export function DictationSection({ settings }: SettingsProps) {
         />
         <SettingsRow
           label={t`Recording mode`}
-          description={t`Toggle is easiest for longer dictation. Hold is better for quick bursts.`}
+          description={
+            settings.activationMode === 'Hold'
+              ? t`Hold the shortcut to dictate. Double-tap it to keep recording hands-free, then tap once to stop.`
+              : t`Toggle is easiest for longer dictation. Hold is better for quick bursts.`
+          }
           control={
             <DescriptiveDropdown
               value={settings.activationMode}
@@ -113,6 +146,28 @@ export function DictationSection({ settings }: SettingsProps) {
           <span>
             <Trans>
               Toggle and cancel are bound to the same key combo. One will override the other.
+            </Trans>
+          </span>
+        </div>
+      )}
+
+      {clashingShortcuts && (
+        <div role="alert" className="alert alert-warning alert-soft sm:flex-row">
+          <span>
+            <Trans>
+              Your desktop also uses this shortcut for {clashingShortcuts}. Both will run when you
+              press it.
+            </Trans>
+          </span>
+        </div>
+      )}
+
+      {clashes?.launcher && (
+        <div role="alert" className="alert alert-warning alert-soft sm:flex-row">
+          <span>
+            <Trans>
+              Tapping Super also opens your desktop's launcher. Turn that off in your desktop's
+              settings, or add another modifier.
             </Trans>
           </span>
         </div>

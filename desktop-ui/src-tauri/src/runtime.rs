@@ -878,6 +878,17 @@ impl AppRuntime {
     }
 
     pub async fn start_dictation(&self) -> Result<String, String> {
+        self.start_dictation_from(None).await
+    }
+
+    /// Start a dictation whose key went down at `pressed_at`, if a key
+    /// started it. The start can run later than the press — a modifier-only
+    /// hotkey waits out its arm delay first — and the capture pre-roll reaches
+    /// back to cover the gap.
+    pub async fn start_dictation_from(
+        &self,
+        pressed_at: Option<std::time::Instant>,
+    ) -> Result<String, String> {
         match self.delivery_health_settled().await {
             DeliveryHealth::Ready => {}
             DeliveryHealth::Starting => {
@@ -924,7 +935,7 @@ impl AppRuntime {
         // window to post-warmup time and discard that lead-in.
         let prewarmed = self.prewarmed_handle().await;
         if let Some(handle) = &prewarmed {
-            handle.drain_keep_last(6);
+            handle.drain_keep_last(preroll_chunks(pressed_at.map(|t| t.elapsed())));
         }
         // Nothing prewarmed: open the mic *here*, ahead of the model load,
         // rather than letting the session open it afterwards. Both paths then
@@ -1099,6 +1110,12 @@ impl AppRuntime {
             }
             *last = Instant::now();
         }
+        self.discard_dictation().await
+    }
+
+    /// Cancel with no debounce, for a hotkey hold that was judged too short
+    /// or interrupted. Its start can come any time after an earlier cancel.
+    pub async fn discard_dictation(&self) -> Result<(), String> {
         if self.defer_stop_to_pending_start().await {
             return Ok(());
         }
@@ -2091,6 +2108,19 @@ fn idle_unload_decision(
     }
 }
 
+/// Capture chunks (80 ms each) to keep from the pre-roll ring at a start:
+/// the usual ~480 ms of lead-in, plus however long ago the key went down for
+/// a hotkey start. Other starts have no press to reach back to.
+fn preroll_chunks(since_press: Option<Duration>) -> usize {
+    const LEAD_IN: usize = 6;
+    const CHUNK_MS: u128 = 80;
+    /// A start that ran this late has other problems; do not replay a
+    /// second of room noise into it.
+    const MAX_EXTRA: usize = 12;
+    let extra = since_press.map_or(0, |d| d.as_millis().div_ceil(CHUNK_MS) as usize);
+    LEAD_IN + extra.min(MAX_EXTRA)
+}
+
 /// Map a service-status transition to the sound cue that should play, or
 /// `None`. Dedups on the previous status so each cue fires once — "listening"
 /// is published both optimistically and again on `SessionEvent::Started`.
@@ -2213,10 +2243,10 @@ mod idle_unload_tests {
 #[cfg(test)]
 mod tests {
     use super::{
-        Arc, AsrRegistry, LivePipeline, PipelineState, PrewarmAction, ReloadScope, SETUP_RUNNING,
-        START_ABORTED, SetupWork, StartFailureReport, asr_backend_needs_reload,
-        classify_start_failure, cue_for_transition, reconcile_prewarm, release_backend,
-        remote_backends_denied, sanitize_error_for_frontend, status_after_rebuild,
+        Arc, AsrRegistry, Duration, LivePipeline, PipelineState, PrewarmAction, ReloadScope,
+        SETUP_RUNNING, START_ABORTED, SetupWork, StartFailureReport, asr_backend_needs_reload,
+        classify_start_failure, cue_for_transition, preroll_chunks, reconcile_prewarm,
+        release_backend, remote_backends_denied, sanitize_error_for_frontend, status_after_rebuild,
         undelivered_message,
     };
 
@@ -2504,6 +2534,17 @@ mod tests {
     fn only_local_only_denies_remote_backends() {
         assert!(remote_backends_denied(PrivacyMode::LocalOnly));
         assert!(!remote_backends_denied(PrivacyMode::AllowRemote));
+    }
+
+    /// A modifier-only hotkey starts 200 ms after its key went down. The
+    /// pre-roll has to reach back past that, or the first word is clipped.
+    #[test]
+    fn the_preroll_reaches_back_to_the_key_press() {
+        assert_eq!(preroll_chunks(None), 6, "a pill or toggle start");
+        assert_eq!(preroll_chunks(Some(Duration::ZERO)), 6);
+        assert_eq!(preroll_chunks(Some(Duration::from_millis(200))), 9);
+        assert_eq!(preroll_chunks(Some(Duration::from_millis(240))), 9);
+        assert_eq!(preroll_chunks(Some(Duration::from_secs(30))), 18);
     }
 
     #[test]

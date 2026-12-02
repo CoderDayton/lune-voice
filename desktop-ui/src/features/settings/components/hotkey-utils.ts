@@ -25,6 +25,51 @@ export function buildMouseCombo(event: MouseEvent): string | null {
   return key ? withModifiers(event, key) : null;
 }
 
+/**
+ * Physical modifier keys by `KeyboardEvent.code`: the sided name the backend
+ * binds as a key, and the side-agnostic modifier it counts as beside one.
+ */
+const MODIFIER_KEYS: Readonly<Record<string, { key: string; modifier: string }>> = {
+  ControlLeft: { key: 'LeftCtrl', modifier: 'Ctrl' },
+  ControlRight: { key: 'RightCtrl', modifier: 'Ctrl' },
+  ShiftLeft: { key: 'LeftShift', modifier: 'Shift' },
+  ShiftRight: { key: 'RightShift', modifier: 'Shift' },
+  AltLeft: { key: 'LeftAlt', modifier: 'Alt' },
+  AltRight: { key: 'RightAlt', modifier: 'Alt' },
+  MetaLeft: { key: 'LeftSuper', modifier: 'Meta' },
+  MetaRight: { key: 'RightSuper', modifier: 'Meta' },
+  OSLeft: { key: 'LeftSuper', modifier: 'Meta' },
+  OSRight: { key: 'RightSuper', modifier: 'Meta' },
+};
+
+/** Whether `code` is a modifier key a binding can be made of. */
+export function isModifierCode(code: string): boolean {
+  return code in MODIFIER_KEYS;
+}
+
+/**
+ * Build a modifier-only combo from the modifier key codes held, in the order
+ * they went down (e.g. "RightAlt", "Ctrl+LeftSuper"). The last one pressed is
+ * the key; the rest are its modifiers.
+ */
+export function buildModifierCombo(codes: readonly string[]): string | null {
+  const held = codes.flatMap((code) => MODIFIER_KEYS[code] ?? []);
+  const last = held.pop();
+  if (!last) return null;
+  const order = ['Ctrl', 'Shift', 'Alt', 'Meta'];
+  const modifiers = held.map((entry) => entry.modifier);
+  modifiers.sort((a, b) => order.indexOf(a) - order.indexOf(b));
+  return [...modifiers, last.key].join('+');
+}
+
+/** A combo as shown to the user: "Ctrl + Left Super". */
+export function displayCombo(combo: string): string {
+  return combo
+    .split('+')
+    .map((part) => part.replace(/^(Left|Right)(?=[A-Z])/, '$1 '))
+    .join(' + ');
+}
+
 function withModifiers(event: KeyboardEvent | MouseEvent, key: string): string {
   const parts: string[] = [];
   if (event.ctrlKey) parts.push('Ctrl');
@@ -62,8 +107,8 @@ function normalizeKey(key: string): string {
   return MAP[key] ?? key;
 }
 
-// Keys the Rust evdev hotkey listener can resolve (key_name_to_code).
-// Must stay in sync with crates/lune-voice/src/hotkey_listener.rs.
+// Keys both hotkey backends resolve (`key_name_to_code`, `key_name_to_vk`).
+// Their tests read this list and fail on any name they lack.
 const SUPPORTED_KEYS = new Set([
   'space',
   'escape',
@@ -102,6 +147,18 @@ const SUPPORTED_KEYS = new Set([
   'f10',
   'f11',
   'f12',
+  'f13',
+  'f14',
+  'f15',
+  'f16',
+  'f17',
+  'f18',
+  'f19',
+  'f20',
+  'f21',
+  'f22',
+  'f23',
+  'f24',
   'a',
   'b',
   'c',
@@ -157,12 +214,29 @@ const SUPPORTED_KEYS = new Set([
   'slash',
   'mouse4',
   'mouse5',
+  'leftctrl',
+  'rightctrl',
+  'leftshift',
+  'rightshift',
+  'leftalt',
+  'rightalt',
+  'leftsuper',
+  'rightsuper',
 ]);
+
+/** Sided modifier keys, lowercased, by the modifier each one counts as. */
+const SIDED_MODIFIERS: Readonly<Record<string, string>> = Object.fromEntries(
+  Object.values(MODIFIER_KEYS).map(({ key, modifier }) => [key.toLowerCase(), modifier]),
+);
+
+/** Too common in shortcuts to mean anything held on their own. Lowercased. */
+const BUSY_ALONE = new Set(['leftctrl', 'leftshift', 'leftalt']);
 
 /**
  * Validate combo: non-modifier required, single letters need modifier, key must
- * be backend-supported. Returns the failure as a message to translate at the
- * point it is shown, so the rule stays usable outside React.
+ * be backend-supported. A sided modifier ("RightAlt") counts as the key, which
+ * makes a modifier-only combo. Returns the failure as a message to translate at
+ * the point it is shown, so the rule stays usable outside React.
  */
 export function validateCombo(combo: string): MessageDescriptor | null {
   const parts = combo.split('+');
@@ -178,6 +252,16 @@ export function validateCombo(combo: string): MessageDescriptor | null {
 
   if (triggerKey.length === 1 && !hasModifier) {
     return msg`Single letter keys require at least one modifier (Ctrl, Shift, Alt, or Meta).`;
+  }
+
+  if (BUSY_ALONE.has(triggerKey.toLowerCase()) && !hasModifier) {
+    const shown = displayCombo(triggerKey);
+    return msg`${shown} on its own is part of too many shortcuts. Use the right-hand key or add another modifier.`;
+  }
+
+  const side = SIDED_MODIFIERS[triggerKey.toLowerCase()];
+  if (side && parts.includes(side)) {
+    return msg`Use only one side of each modifier.`;
   }
 
   if (!SUPPORTED_KEYS.has(triggerKey.toLowerCase())) {

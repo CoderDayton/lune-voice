@@ -12,6 +12,8 @@ First release, for Linux and Windows.
 
 - Hotkey-bounded dictation, toggle or push-to-talk hold, `Ctrl+Space` by default, with a separate cancel key. The hotkey is global and the text lands in whatever window has focus
 - Mouse side buttons (`Mouse4`, `Mouse5`) work as the hotkey. On Linux the button still reaches apps, so a desktop binding to `lune-voice --start`, `--stop` or `--toggle` is the way to keep it from them
+- Modifiers alone work as the hotkey, with left and right kept apart (`RightAlt`, `Ctrl+LeftSuper`), as do `F13` to `F24`. A modifier-only hotkey counts only while it is held with no other key down, and starts after 200 ms without losing the audio before that, so shortcuts typed with the same modifiers do nothing. Settings warns on KDE Plasma when the hotkey is also a desktop shortcut
+- In Hold mode, a double-tap of the hotkey locks dictation on hands-free and one more tap stops it. A lone tap under 200 ms is discarded
 - Two on-device speech engines:
   - **Whisper** (whisper.cpp) in four sizes: Base (82 MB), Small (190 MB), Medium (539 MB, the default) and Large v3 Turbo (874 MB)
   - **Parakeet** (NVIDIA Parakeet TDT 0.6B v3) in 669 MB (q8_0, recommended) or 416 MB (q4_k). Many times faster than Whisper on a CPU, and punctuates and capitalizes by itself. It cannot report which language it heard, so it has no Auto-detect: the selector lists only its 25 European languages and switching to it picks your system language (or English)

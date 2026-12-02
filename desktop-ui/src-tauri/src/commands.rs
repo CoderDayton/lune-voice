@@ -873,6 +873,26 @@ pub fn pause_hotkeys(window: WebviewWindow, paused: bool) -> Result<(), String> 
     Ok(())
 }
 
+/// Desktop shortcuts that would run alongside `combo` if it became a hotkey.
+#[tauri::command]
+pub fn hotkey_clashes(
+    window: WebviewWindow,
+    combo: String,
+) -> Result<crate::dto::HotkeyClashesDto, String> {
+    require_window_access(&window, &["main"])?;
+    let combo = crate::persistence::parse_key_combo(&combo)?;
+    #[cfg(target_os = "linux")]
+    {
+        Ok(crate::hotkey_clash::desktop_clashes(&combo))
+    }
+    // Windows swallows a matched hotkey, so nothing else runs on it.
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = combo;
+        Ok(crate::dto::HotkeyClashesDto::default())
+    }
+}
+
 /// Install the udev rule that lets this user synthesise keystrokes.
 ///
 /// Raises a polkit prompt, hence `spawn_blocking`. Returns whether access works

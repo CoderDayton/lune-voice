@@ -2,10 +2,17 @@
 
 import type { MessageDescriptor } from '@lingui/core';
 import { Trans, useLingui } from '@lingui/react/macro';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { backendClient } from '../../../lib/backend/client';
 import { cn } from '../../../lib/cn';
-import { buildCombo, buildMouseCombo, validateCombo } from './hotkey-utils';
+import {
+  buildCombo,
+  buildModifierCombo,
+  buildMouseCombo,
+  displayCombo,
+  isModifierCode,
+  validateCombo,
+} from './hotkey-utils';
 
 /** How long a bare Escape must be held before it aborts the capture. */
 const CANCEL_HOLD_MS = 600;
@@ -13,11 +20,19 @@ const CANCEL_HOLD_MS = 600;
 /** Renewal interval for the hotkey pause, well inside its 15 s lifetime. */
 const PAUSE_RENEW_MS = 5_000;
 
+/** Bindings that type nothing and that few shortcuts use, offered as one-click picks. */
+const QUIET_PICKS = ['RightAlt', 'Ctrl+LeftSuper', 'F13'];
+
 interface KeyCaptureInputProps {
   value: string;
   onChange: (combo: string) => void;
   className?: string;
   disabled?: boolean;
+  /**
+   * Accept modifiers held and released on their own ("RightAlt",
+   * "Ctrl+LeftSuper"), and offer the quiet picks.
+   */
+  allowModifierOnly?: boolean;
 }
 
 /** Keep the running hotkey from starting a dictation while `active`. */
@@ -40,11 +55,33 @@ function useHotkeysPaused(active: boolean) {
   }, [active]);
 }
 
+/** One-click bindings for someone who has no spare key in mind. */
+function QuietPicks({ onPick }: { onPick: (combo: string) => void }) {
+  return (
+    <div className="flex flex-wrap items-center justify-end gap-1.5">
+      <span className="text-sm text-content-subtle">
+        <Trans>Or pick a key that types nothing:</Trans>
+      </span>
+      {QUIET_PICKS.map((pick) => (
+        <button
+          key={pick}
+          type="button"
+          className="btn btn-ghost btn-xs font-mono"
+          onClick={() => onPick(pick)}
+        >
+          {displayCombo(pick)}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 export function KeyCaptureInput({
   value,
   onChange,
   className,
   disabled = false,
+  allowModifierOnly = false,
 }: KeyCaptureInputProps) {
   const { t, i18n } = useLingui();
   const [listening, setListening] = useState(false);
@@ -53,17 +90,13 @@ export function KeyCaptureInput({
   const containerRef = useRef<HTMLDivElement>(null);
 
   const cancelHoldRef = useRef<number | null>(null);
+  // Codes of the modifier keys held, in the order they went down. A ref, so a
+  // re-render mid-press cannot lose them.
+  const heldModifiersRef = useRef<string[]>([]);
 
-  useEffect(() => {
-    if (!listening) return;
-
-    function clearHold() {
-      if (cancelHoldRef.current === null) return;
-      window.clearTimeout(cancelHoldRef.current);
-      cancelHoldRef.current = null;
-    }
-
-    function commit(combo: string) {
+  const commit = useCallback(
+    (combo: string) => {
+      heldModifiersRef.current = [];
       const error = validateCombo(combo);
       if (error) {
         setValidationError(error);
@@ -75,12 +108,31 @@ export function KeyCaptureInput({
       setPendingCombo(null);
       setListening(false);
       onChange(combo);
+    },
+    [onChange],
+  );
+
+  useEffect(() => {
+    if (!listening) return;
+
+    function clearHold() {
+      if (cancelHoldRef.current === null) return;
+      window.clearTimeout(cancelHoldRef.current);
+      cancelHoldRef.current = null;
     }
 
     function handleKeyDown(event: KeyboardEvent) {
       event.preventDefault();
       event.stopPropagation();
       if (event.repeat) return;
+
+      if (allowModifierOnly && isModifierCode(event.code)) {
+        const held = heldModifiersRef.current;
+        if (!held.includes(event.code)) held.push(event.code);
+        setValidationError(null);
+        setPendingCombo(buildModifierCombo(held));
+        return;
+      }
 
       const combo = buildCombo(event);
       if (!combo) return;
@@ -106,6 +158,13 @@ export function KeyCaptureInput({
     }
 
     function handleKeyUp(event: KeyboardEvent) {
+      // Modifiers let go with no other key pressed are the binding. Any other
+      // key would have committed on its way down and ended the capture.
+      if (heldModifiersRef.current.includes(event.code)) {
+        const combo = buildModifierCombo(heldModifiersRef.current);
+        if (combo) commit(combo);
+        return;
+      }
       if (event.key !== 'Escape' || cancelHoldRef.current === null) return;
       clearHold();
       commit('Escape');
@@ -120,16 +179,26 @@ export function KeyCaptureInput({
       commit(combo);
     }
 
+    // A key-up that happens while another window has focus never arrives, so
+    // modifiers held across a focus loss would join the next binding.
+    function handleBlur() {
+      if (heldModifiersRef.current.length === 0) return;
+      heldModifiersRef.current = [];
+      setPendingCombo(null);
+    }
+
     window.addEventListener('keydown', handleKeyDown, { capture: true });
     window.addEventListener('keyup', handleKeyUp, { capture: true });
     window.addEventListener('mousedown', handleMouseDown, { capture: true });
+    window.addEventListener('blur', handleBlur);
     return () => {
       clearHold();
+      window.removeEventListener('blur', handleBlur);
       window.removeEventListener('keydown', handleKeyDown, { capture: true });
       window.removeEventListener('keyup', handleKeyUp, { capture: true });
       window.removeEventListener('mousedown', handleMouseDown, { capture: true });
     };
-  }, [listening, onChange]);
+  }, [listening, allowModifierOnly, commit]);
 
   useHotkeysPaused(listening);
 
@@ -155,6 +224,7 @@ export function KeyCaptureInput({
     if (disabled) return;
     setPendingCombo(null);
     setValidationError(null);
+    heldModifiersRef.current = [];
     setListening((active) => !active);
   }
 
@@ -186,10 +256,10 @@ export function KeyCaptureInput({
         {listening ? (
           <>
             <span className="h-1.5 w-1.5 rounded-full bg-primary shrink-0" />
-            <span>{pendingCombo ? pendingCombo.replace(/\+/g, ' + ') : t`Press keys…`}</span>
+            <span>{pendingCombo ? displayCombo(pendingCombo) : t`Press keys…`}</span>
           </>
         ) : (
-          <span>{displayValue.replace(/\+/g, ' + ')}</span>
+          <span>{displayCombo(displayValue)}</span>
         )}
       </button>
 
@@ -198,6 +268,8 @@ export function KeyCaptureInput({
           <Trans>Press your combo — hold Esc or click away to cancel</Trans>
         </p>
       )}
+
+      {listening && allowModifierOnly && <QuietPicks onPick={commit} />}
 
       {validationError && (
         <p id="key-capture-error" className="text-sm text-error max-w-52 sm:max-w-64 text-end">

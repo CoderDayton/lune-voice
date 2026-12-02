@@ -22,7 +22,7 @@ msgstr "— 設定 › 音声入力 でいつでも変更できます。"
 msgid "“{0}” will stop expanding. The template text is not recoverable."
 msgstr "「{0}」は展開されなくなります。テンプレートのテキストは復元できません。"
 
-#: src/features/settings/components/hotkey-utils.ts:184
+#: src/features/settings/components/hotkey-utils.ts:268
 msgid "\"{triggerKey}\" isn't supported as a hotkey."
 msgstr "「{triggerKey}」はホットキーとして使用できません。"
 
@@ -83,9 +83,13 @@ msgstr "{mins, plural, other {# 分前}}"
 msgid "{page} / {totalPages}"
 msgstr "{page} / {totalPages}"
 
-#: src/features/settings/sections/dictation-section.tsx:64
+#: src/features/settings/sections/dictation-section.tsx:92
 msgid "{saved} (unavailable)"
 msgstr "{saved}（利用不可）"
+
+#: src/features/settings/components/hotkey-utils.ts:259
+msgid "{shown} on its own is part of too many shortcuts. Use the right-hand key or add another modifier."
+msgstr "{shown} 単独では、多くのショートカットと重なります。右側のキーを使うか、修飾キーを追加してください。"
 
 #: src/features/overview/overview-page.tsx:121
 msgid "{todayMinutes} min today"
@@ -159,8 +163,8 @@ msgstr "アクティブ"
 msgid "Active style"
 msgstr "アクティブスタイル"
 
-#: src/features/settings/sections/dictation-section.tsx:154
-#: src/features/settings/sections/dictation-section.tsx:160
+#: src/features/settings/sections/dictation-section.tsx:209
+#: src/features/settings/sections/dictation-section.tsx:215
 msgid "Adaptive gain control"
 msgstr "適応ゲイン制御"
 
@@ -400,7 +404,7 @@ msgstr "組み込み"
 msgid "Cancel"
 msgstr "キャンセル"
 
-#: src/features/settings/sections/dictation-section.tsx:86
+#: src/features/settings/sections/dictation-section.tsx:115
 msgid "Cancel current recording"
 msgstr "現在の録音をキャンセル"
 
@@ -430,7 +434,7 @@ msgstr "大文字"
 msgid "Capture by voice"
 msgstr "音声で登録"
 
-#: src/features/settings/sections/dictation-section.tsx:135
+#: src/features/settings/sections/dictation-section.tsx:190
 msgid "Capture device and how recording detects when you speak."
 msgstr "録音デバイスと、発話を検出する方法。"
 
@@ -536,7 +540,7 @@ msgstr "コードと開発者間のやり取り"
 msgid "Collapse sidebar"
 msgstr "サイドバーを折りたたむ"
 
-#: src/features/settings/components/hotkey-utils.ts:173
+#: src/features/settings/components/hotkey-utils.ts:247
 msgid "Combo must include a non-modifier key."
 msgstr "修飾キー以外のキーを含める必要があります。"
 
@@ -656,7 +660,7 @@ msgstr "Ctrl+Space"
 msgid "Cue volume"
 msgstr "通知音の音量"
 
-#: src/features/settings/components/key-capture-input.tsx:172
+#: src/features/settings/components/key-capture-input.tsx:242
 msgid "Current binding: {value}. Click to change."
 msgstr "現在の割り当て: {value}。クリックして変更します。"
 
@@ -773,7 +777,7 @@ msgstr "何も聞き取れませんでした — マイクに少し近づいて�
 msgid "Discard dictation"
 msgstr "音声入力を破棄"
 
-#: src/features/settings/sections/dictation-section.tsx:87
+#: src/features/settings/sections/dictation-section.tsx:116
 msgid "Discard the current draft and return to idle. Click the binding to change it."
 msgstr "現在の録音を破棄して待機状態に戻ります。割り当てをクリックすると変更できます。"
 
@@ -915,7 +919,7 @@ msgstr "エンジン"
 msgid "Enter Lune Voice"
 msgstr "Lune Voice を開く"
 
-#: src/features/settings/sections/dictation-section.tsx:155
+#: src/features/settings/sections/dictation-section.tsx:210
 msgid "Evens out the microphone level before transcription. Helps quiet mics and noisy rooms."
 msgstr "文字起こしの前にマイクの音量を整えます。音量の小さいマイクや騒がしい部屋で役立ちます。"
 
@@ -1125,7 +1129,7 @@ msgstr "履歴は無期限に保持"
 msgid "History retention"
 msgstr "履歴の保持期間"
 
-#: src/features/settings/sections/dictation-section.tsx:124
+#: src/features/settings/sections/dictation-section.tsx:179
 msgid "Hold is unavailable right now, so the shortcut toggles recording instead. Grant keyboard access to use Hold."
 msgstr "現在は長押しモードを使用できないため、ショートカットを押すたびに録音を開始・停止します。長押しモードを使うには、キーボードへのアクセスを許可してください。"
 
@@ -1136,6 +1140,10 @@ msgstr "ホットキーを押しながら話すと、カーソルのある場所
 #: src/features/settings/data/settings-data.ts:100
 msgid "Hold the hotkey while speaking, release to stop. Better for quick bursts."
 msgstr "話している間ホットキーを押し続け、離すと停止します。短い入力に向いています。"
+
+#: src/features/settings/sections/dictation-section.tsx:128
+msgid "Hold the shortcut to dictate. Double-tap it to keep recording hands-free, then tap once to stop."
+msgstr "ショートカットを押している間、音声入力します。すばやく 2 回押すと手を離しても録音が続き、もう 1 回押すと停止します。"
 
 #: src/features/settings/data/settings-data.ts:99
 msgid "Hold while speaking"
@@ -1391,9 +1399,9 @@ msgstr "中"
 msgid "meeting header"
 msgstr "会議ヘッダー"
 
-#: src/features/settings/sections/dictation-section.tsx:134
-#: src/features/settings/sections/dictation-section.tsx:139
-#: src/features/settings/sections/dictation-section.tsx:145
+#: src/features/settings/sections/dictation-section.tsx:189
+#: src/features/settings/sections/dictation-section.tsx:194
+#: src/features/settings/sections/dictation-section.tsx:200
 #: src/features/welcome/components/ready-checks.tsx:90
 msgid "Microphone"
 msgstr "マイク"
@@ -1640,6 +1648,10 @@ msgstr "OpenAI 互換 API"
 msgid "Optional"
 msgstr "任意"
 
+#: src/features/settings/components/key-capture-input.tsx:63
+msgid "Or pick a key that types nothing:"
+msgstr "または、何も入力されないキーを選択:"
+
 #: src/components/feedback/help-feedback-dialog.tsx:69
 msgid "or send directly"
 msgstr "または直接送信"
@@ -1762,11 +1774,11 @@ msgstr "インジケーターが最初に表示される既定の角または辺
 msgid "Press"
 msgstr "音声入力を始めるには"
 
-#: src/features/settings/components/key-capture-input.tsx:171
+#: src/features/settings/components/key-capture-input.tsx:241
 msgid "Press keys to set hotkey. Hold Escape to cancel, or click again to keep the current one"
 msgstr "キーを押してホットキーを設定します。Esc を長押しでキャンセル、もう一度クリックすると現在の設定を維持します"
 
-#: src/features/settings/components/key-capture-input.tsx:189
+#: src/features/settings/components/key-capture-input.tsx:259
 msgid "Press keys…"
 msgstr "キーを押してください…"
 
@@ -1774,7 +1786,7 @@ msgstr "キーを押してください…"
 msgid "Press the hotkey to start, press again to stop. Easiest for longer dictations."
 msgstr "ホットキーで開始し、もう一度押すと停止します。長い音声入力に最適です。"
 
-#: src/features/settings/components/key-capture-input.tsx:198
+#: src/features/settings/components/key-capture-input.tsx:268
 msgid "Press your combo — hold Esc or click away to cancel"
 msgstr "キーの組み合わせを押してください — Esc を長押しするか、別の場所をクリックするとキャンセルします"
 
@@ -1839,8 +1851,8 @@ msgstr "準備完了"
 msgid "Recent sessions"
 msgstr "最近のセッション"
 
-#: src/features/settings/sections/dictation-section.tsx:96
-#: src/features/settings/sections/dictation-section.tsx:102
+#: src/features/settings/sections/dictation-section.tsx:125
+#: src/features/settings/sections/dictation-section.tsx:135
 msgid "Recording mode"
 msgstr "録音モード"
 
@@ -2068,7 +2080,7 @@ msgstr "設定"
 msgid "Settings sections"
 msgstr "設定セクション"
 
-#: src/features/settings/sections/dictation-section.tsx:71
+#: src/features/settings/sections/dictation-section.tsx:99
 #: src/features/styles/components/style-hero.tsx:25
 msgid "Shortcuts"
 msgstr "ショートカット"
@@ -2101,7 +2113,7 @@ msgstr "1桁の数も数字に"
 msgid "Single digits too (\"two things\" → \"2 things\")"
 msgstr "1桁の数も数字に（「two things」→「2 things」）"
 
-#: src/features/settings/components/hotkey-utils.ts:180
+#: src/features/settings/components/hotkey-utils.ts:254
 msgid "Single letter keys require at least one modifier (Ctrl, Shift, Alt, or Meta)."
 msgstr "1 文字のキーには修飾キー（Ctrl、Shift、Alt、Meta）が 1 つ以上必要です。"
 
@@ -2192,11 +2204,11 @@ msgstr "音声入力を開始"
 msgid "Start minimized"
 msgstr "最小化して起動"
 
-#: src/features/settings/sections/dictation-section.tsx:76
+#: src/features/settings/sections/dictation-section.tsx:104
 msgid "Start or stop recording"
 msgstr "録音の開始または停止"
 
-#: src/features/settings/sections/dictation-section.tsx:72
+#: src/features/settings/sections/dictation-section.tsx:100
 msgid "Start, stop, and cancel dictation without leaving your work."
 msgstr "作業を中断せずに、音声入力の開始・停止・キャンセルを行えます。"
 
@@ -2265,9 +2277,13 @@ msgstr "ライトテーマに切り替える"
 msgid "System"
 msgstr "システム"
 
-#: src/features/settings/sections/dictation-section.tsx:57
+#: src/features/settings/sections/dictation-section.tsx:85
 msgid "System default"
 msgstr "システムの既定値"
+
+#: src/features/settings/sections/dictation-section.tsx:168
+msgid "Tapping Super also opens your desktop's launcher. Turn that off in your desktop's settings, or add another modifier."
+msgstr "Super キーを押すと、デスクトップのランチャーも開きます。デスクトップの設定で無効にするか、修飾キーを追加してください。"
 
 #: src/features/dictionary/components/dictionary-table.tsx:189
 msgid "Teach Lune Voice your words"
@@ -2305,7 +2321,7 @@ msgstr "話す言語です。Parakeet では設定が必要です。"
 msgid "The last dictation failed. Retry reloads the speech engine."
 msgstr "前回の音声入力に失敗しました。再試行すると音声エンジンを再読み込みします。"
 
-#: src/features/settings/sections/dictation-section.tsx:77
+#: src/features/settings/sections/dictation-section.tsx:105
 msgid "The main shortcut used for voice typing. Click the binding to change it."
 msgstr "音声入力に使うメインのショートカット。割り当てをクリックすると変更できます。"
 
@@ -2367,11 +2383,11 @@ msgstr "を押します"
 msgid "Today"
 msgstr "今日"
 
-#: src/features/settings/sections/dictation-section.tsx:114
+#: src/features/settings/sections/dictation-section.tsx:147
 msgid "Toggle and cancel are bound to the same key combo. One will override the other."
 msgstr "切り替えとキャンセルに同じキー操作が割り当てられています。どちらか一方が上書きされます。"
 
-#: src/features/settings/sections/dictation-section.tsx:97
+#: src/features/settings/sections/dictation-section.tsx:129
 msgid "Toggle is easiest for longer dictation. Hold is better for quick bursts."
 msgstr "長い音声入力には切り替えモード、短い入力には長押しモードが向いています。"
 
@@ -2510,6 +2526,10 @@ msgstr "GPU アクセラレーションを使用"
 msgid "Use hardware acceleration"
 msgstr "ハードウェアアクセラレーションを使用"
 
+#: src/features/settings/components/hotkey-utils.ts:264
+msgid "Use only one side of each modifier."
+msgstr "各修飾キーは左右どちらか一方だけを使ってください。"
+
 #: src/features/styles/components/style-preset-card.tsx:47
 msgid "Use the {name} style"
 msgstr "「{name}」スタイルを使う"
@@ -2605,7 +2625,7 @@ msgstr "インジケーターを表示するタイミング。"
 msgid "Where the pill sits on screen. Dragging it overrides the preset until you reset."
 msgstr "画面上のインジケーターの位置。ドラッグすると、リセットするまで既定の位置より優先されます。"
 
-#: src/features/settings/sections/dictation-section.tsx:140
+#: src/features/settings/sections/dictation-section.tsx:195
 msgid "Which input device dictation captures from. Changes apply right away."
 msgstr "音声入力に使う入力デバイス。変更はすぐに反映されます。"
 
@@ -2681,6 +2701,10 @@ msgstr "最新の状態です"
 #: src/features/settings/components/openai-fields.tsx:50
 msgid "Your API key. Leave it blank to keep the saved key — or if the endpoint runs on your own machine or network and needs none."
 msgstr "API キーです。保存済みのキーをそのまま使う場合、またはエンドポイントが自分のマシンやネットワーク上にあってキーが不要な場合は、空欄のままにしてください。"
+
+#: src/features/settings/sections/dictation-section.tsx:157
+msgid "Your desktop also uses this shortcut for {clashingShortcuts}. Both will run when you press it."
+msgstr "このショートカットはデスクトップでも {clashingShortcuts} に使われています。押すと両方が実行されます。"
 
 #: src/features/shell/config/navigation.ts:55
 msgid "Your dictation at a glance"

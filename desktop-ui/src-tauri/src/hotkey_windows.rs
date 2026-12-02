@@ -89,12 +89,16 @@ pub(crate) fn key_name_to_vk(name: &str) -> Option<Vk> {
         "left" => 0x25,
         "right" => 0x27,
         "capslock" => 0x14,
+        "numlock" => 0x90,
+        "scrolllock" => 0x91,
+        // VK_APPS, the context-menu key.
+        "menu" | "compose" => 0x5D,
         "pause" => 0x13,
         "printscreen" | "sysrq" => 0x2C,
         "minus" => 0xBD,
         "equal" | "equals" => 0xBB,
-        "leftbrace" => 0xDB,
-        "rightbrace" => 0xDD,
+        "leftbrace" | "bracketleft" => 0xDB,
+        "rightbrace" | "bracketright" => 0xDD,
         "backslash" => 0xDC,
         "semicolon" => 0xBA,
         "apostrophe" | "quote" => 0xDE,
@@ -104,6 +108,14 @@ pub(crate) fn key_name_to_vk(name: &str) -> Option<Vk> {
         "slash" => 0xBF,
         "mouse4" => VK_XBUTTON1,
         "mouse5" => VK_XBUTTON2,
+        "leftctrl" => VK_LCONTROL,
+        "rightctrl" => VK_RCONTROL,
+        "leftshift" => VK_LSHIFT,
+        "rightshift" => VK_RSHIFT,
+        "leftalt" => VK_LMENU,
+        "rightalt" => VK_RMENU,
+        "leftsuper" => VK_LWIN,
+        "rightsuper" => VK_RWIN,
         _ => alphanumeric_or_function_key(&lower)?,
     })
 }
@@ -116,12 +128,12 @@ fn alphanumeric_or_function_key(lower: &str) -> Option<Vk> {
         // VK_A..VK_Z and VK_0..VK_9 are the ASCII values.
         'a'..='z' if rest.is_empty() => Some(c.to_ascii_uppercase() as Vk),
         '0'..='9' if rest.is_empty() => Some(c as Vk),
-        // F1..F12 are contiguous from VK_F1. Anything past F12 is unbindable
-        // here, and `ff` must not parse as a function key at all.
+        // F1..F24 are contiguous from VK_F1, and `ff` must not parse as a
+        // function key at all.
         'f' => rest
             .parse::<u16>()
             .ok()
-            .filter(|n| (1..=12).contains(n))
+            .filter(|n| (1..=24).contains(n))
             .map(|n| 0x70 + (n - 1)),
         _ => None,
     }
@@ -157,6 +169,18 @@ impl PressedVks {
     const fn index(vk: Vk) -> Option<usize> {
         if vk < 256 { Some(vk as usize) } else { None }
     }
+
+    /// Every key that is down. Iterates a copy, so the set may change under it.
+    fn iter(self) -> impl Iterator<Item = Vk> {
+        (0..256u16).filter(move |vk| self.contains(*vk))
+    }
+}
+
+const fn is_modifier_vk(vk: Vk) -> bool {
+    matches!(
+        vk,
+        VK_LSHIFT | VK_RSHIFT | VK_LCONTROL | VK_RCONTROL | VK_LMENU | VK_RMENU | VK_LWIN | VK_RWIN
+    )
 }
 
 // ─── Resolved binding ────────────────────────────────────────────────────────
@@ -207,6 +231,11 @@ pub(crate) struct Decision {
     /// satisfied — otherwise binding a bare letter would make that letter
     /// untypeable everywhere.
     pub(crate) swallow: bool,
+    /// Whether to inject the no-op mask key now. A modifier-only binding
+    /// leaves Win or Alt to reach the desktop, where a press and release with
+    /// nothing in between opens Start or focuses the menu bar; the mask key
+    /// is that something in between.
+    pub(crate) mask: bool,
 }
 
 /// The activation-mode state machine, one instance owned by the hook thread.
@@ -228,6 +257,9 @@ pub(crate) struct WinHotkeyState {
     /// cancel already ended, and key repeat on the still-held trigger cannot
     /// restart one.
     hold_suppressed: bool,
+    /// Another key joined a modifier-only binding. It stays out of play
+    /// until every one of its keys is released.
+    spoiled: bool,
     /// Set while the settings page records a new binding. A trigger pressed
     /// then reaches the desktop, so the recorder can see it.
     pub(crate) paused: bool,
@@ -241,6 +273,7 @@ impl WinHotkeyState {
             hold_active: false,
             trigger_swallowed: false,
             hold_suppressed: false,
+            spoiled: false,
             paused: false,
         }
     }
@@ -256,6 +289,96 @@ impl WinHotkeyState {
         // longer names it, so nothing is owed to the desktop here.
         self.trigger_swallowed = false;
         self.hold_suppressed = false;
+        self.spoiled = false;
+    }
+
+    /// Whether `vk` going down should first drop keys that are no longer
+    /// held. A key-up this hook never saw — the lock screen and elevated
+    /// windows hide them — would otherwise count as "another key" against a
+    /// modifier-only binding for good.
+    #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+    pub(crate) fn wants_prune(&self, vk: Vk, pressed: bool) -> bool {
+        pressed && is_modifier_vk(self.snap.main_trigger) && self.names(vk)
+    }
+
+    /// Forget every tracked key that `is_down` says is up.
+    #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
+    pub(crate) fn prune_pressed(&mut self, mut is_down: impl FnMut(Vk) -> bool) {
+        for vk in self.pressed.iter() {
+            if !is_down(vk) {
+                self.pressed.remove(vk);
+            }
+        }
+    }
+
+    /// Whether `vk` is one of the keys the main binding is made of.
+    fn names(&self, vk: Vk) -> bool {
+        vk == self.snap.main_trigger
+            || self
+                .snap
+                .main_mods
+                .iter()
+                .any(|m| modifier_keys(*m).is_some_and(|(l, r)| vk == l || vk == r))
+    }
+
+    /// A modifier-only binding counts only while its keys are the only ones
+    /// down. Any other key makes the press a shortcut, for as long as one of
+    /// the binding's keys stays held. Nothing is swallowed: the modifiers have
+    /// to keep working as modifiers.
+    fn alone_decision(&mut self) -> Decision {
+        let mut any_binding_key = false;
+        let mut foreign = false;
+        for vk in self.pressed.iter() {
+            if self.names(vk) {
+                any_binding_key = true;
+            } else if !matches!(vk, VK_XBUTTON1 | VK_XBUTTON2) {
+                // A click is not part of a shortcut, and the hook sees only
+                // the side buttons anyway.
+                foreign = true;
+            }
+        }
+        if !any_binding_key {
+            self.spoiled = false;
+        } else if foreign {
+            self.spoiled = true;
+        }
+
+        let was_active = self.hold_active;
+        let mods_down = self.snap.main_mods.iter().all(|m| {
+            modifier_keys(*m)
+                .is_some_and(|(l, r)| self.pressed.contains(l) || self.pressed.contains(r))
+        });
+        self.hold_active =
+            !self.spoiled && self.pressed.contains(self.snap.main_trigger) && mods_down;
+        let hold = self.snap.mode == ActivationMode::Hold;
+        let action = match (was_active, self.hold_active) {
+            (false, true) => hold.then_some(HotkeyAction::Press { alone: true }),
+            (true, false) if self.spoiled => hold.then_some(HotkeyAction::Interrupt),
+            // Toggle fires on the release, once the press is known to be clean.
+            (true, false) if hold => Some(HotkeyAction::Release),
+            (true, false) => Some(HotkeyAction::Toggle),
+            _ => None,
+        };
+        Decision {
+            action,
+            swallow: false,
+            // Not while a binding is being recorded: the recorder would read
+            // the mask key as the key pressed.
+            mask: !was_active && self.hold_active && !self.paused && self.reaches_a_menu(),
+        }
+    }
+
+    /// Whether the main binding holds Win or Alt, whose lone release Windows
+    /// acts on.
+    fn reaches_a_menu(&self) -> bool {
+        matches!(
+            self.snap.main_trigger,
+            VK_LMENU | VK_RMENU | VK_LWIN | VK_RWIN
+        ) || self
+            .snap
+            .main_mods
+            .iter()
+            .any(|m| matches!(m, Modifier::Alt | Modifier::Meta))
     }
 
     /// Feed one key transition. `pressed` is false for a key-up.
@@ -286,12 +409,23 @@ impl WinHotkeyState {
             // no longer exists once the trigger is let go, and key repeat on
             // the still-held trigger would start a fresh one. Latch instead;
             // the latch lifts when the combo is genuinely released.
+            //
+            // To a modifier-only binding the cancel key is another key, which
+            // spoils it until its keys are let go.
+            if is_modifier_vk(self.snap.main_trigger) {
+                let _ = self.alone_decision();
+            }
             self.hold_suppressed = self.hold_active;
             self.hold_active = false;
             return Decision {
                 action: Some(HotkeyAction::Cancel),
                 swallow: false,
+                mask: false,
             };
+        }
+
+        if is_modifier_vk(self.snap.main_trigger) {
+            return self.alone_decision();
         }
 
         let trigger = self.pressed.contains(self.snap.main_trigger);
@@ -323,8 +457,8 @@ impl WinHotkeyState {
                 }
                 self.hold_active = engaged && !self.hold_suppressed;
                 match (was_hold, self.hold_active) {
-                    (false, true) => Some(HotkeyAction::Start),
-                    (true, false) => Some(HotkeyAction::Stop),
+                    (false, true) => Some(HotkeyAction::Press { alone: false }),
+                    (true, false) => Some(HotkeyAction::Release),
                     _ => None,
                 }
             }
@@ -332,7 +466,11 @@ impl WinHotkeyState {
             _ => (!was_trigger && trigger && exact).then_some(HotkeyAction::Toggle),
         };
 
-        Decision { action, swallow }
+        Decision {
+            action,
+            swallow,
+            mask: false,
+        }
     }
 
     /// Every required modifier is down and no unrequired one is.
@@ -401,15 +539,17 @@ mod tests {
         assert_eq!(
             s.handle(VK_XBUTTON1, true),
             Decision {
-                action: Some(HotkeyAction::Start),
-                swallow: true
+                action: Some(HotkeyAction::Press { alone: false }),
+                swallow: true,
+                mask: false
             }
         );
         assert_eq!(
             s.handle(VK_XBUTTON1, false),
             Decision {
-                action: Some(HotkeyAction::Stop),
-                swallow: true
+                action: Some(HotkeyAction::Release),
+                swallow: true,
+                mask: false
             }
         );
         assert!(
@@ -441,18 +581,154 @@ mod tests {
         assert_eq!(key_name_to_vk("9"), Some(0x39));
         assert_eq!(key_name_to_vk("f1"), Some(0x70));
         assert_eq!(key_name_to_vk("f12"), Some(0x7B));
+        assert_eq!(key_name_to_vk("F13"), Some(0x7C));
+        assert_eq!(key_name_to_vk("f24"), Some(0x87));
+        assert_eq!(key_name_to_vk("RightAlt"), Some(VK_RMENU));
+        assert_eq!(key_name_to_vk("LeftSuper"), Some(VK_LWIN));
         assert_eq!(key_name_to_vk("space"), Some(0x20));
         assert_eq!(key_name_to_vk("esc"), Some(0x1B));
     }
 
-    /// `f13` and `ff` both start with 'f' and must not fall into the F-key arm.
+    /// `f25` and `ff` both start with 'f' and must not fall into the F-key arm.
     #[test]
     fn unknown_key_names_are_rejected_rather_than_guessed() {
-        assert_eq!(key_name_to_vk("f13"), None);
+        assert_eq!(key_name_to_vk("f25"), None);
         assert_eq!(key_name_to_vk("f0"), None);
         assert_eq!(key_name_to_vk("ff"), None);
         assert_eq!(key_name_to_vk("hyper"), None);
         assert_eq!(key_name_to_vk(""), None);
+    }
+
+    const ALONE: Option<HotkeyAction> = Some(HotkeyAction::Press { alone: true });
+    const VK_E: Vk = 0x45;
+
+    /// Win held alone is a hold, never swallowed, and masked so that letting
+    /// go does not open Start.
+    #[test]
+    fn a_modifier_held_alone_is_a_masked_hold() {
+        let mut s = state(vec![Modifier::Ctrl], "leftsuper", ActivationMode::Hold);
+        assert_eq!(s.handle(VK_LCONTROL, true).action, None);
+        assert_eq!(
+            s.handle(VK_LWIN, true),
+            Decision {
+                action: ALONE,
+                swallow: false,
+                mask: true
+            }
+        );
+        assert_eq!(
+            s.handle(VK_LWIN, false),
+            Decision {
+                action: Some(HotkeyAction::Release),
+                swallow: false,
+                mask: false
+            }
+        );
+    }
+
+    /// Right Ctrl has no menu behind it, so nothing is injected for it.
+    #[test]
+    fn a_binding_without_win_or_alt_is_not_masked() {
+        let mut s = state(vec![], "rightctrl", ActivationMode::Hold);
+        let d = s.handle(VK_RCONTROL, true);
+        assert_eq!(d.action, ALONE);
+        assert!(!d.mask);
+    }
+
+    /// The hook feeds only the side buttons, so no mouse button may count as
+    /// the other key of a shortcut.
+    #[test]
+    fn a_mouse_button_does_not_interrupt_a_modifier_hold() {
+        let mut s = state(vec![], "rightalt", ActivationMode::Hold);
+        assert_eq!(s.handle(VK_RMENU, true).action, ALONE);
+        assert_eq!(s.handle(VK_XBUTTON1, true).action, None);
+        assert_eq!(s.handle(VK_XBUTTON1, false).action, None);
+        assert_eq!(
+            s.handle(VK_RMENU, false).action,
+            Some(HotkeyAction::Release)
+        );
+    }
+
+    /// A key the recorder accepts and this table lacks saves as an error.
+    #[test]
+    fn every_key_the_recorder_accepts_resolves() {
+        for name in crate::hotkey::recorder_key_names() {
+            assert!(key_name_to_vk(name).is_some(), "{name}");
+        }
+    }
+
+    #[test]
+    fn another_key_turns_a_modifier_hold_into_a_shortcut() {
+        let mut s = state(vec![], "rightalt", ActivationMode::Hold);
+        assert_eq!(s.handle(VK_RMENU, true).action, ALONE);
+        assert_eq!(s.handle(VK_E, true).action, Some(HotkeyAction::Interrupt));
+        assert_eq!(s.handle(VK_E, false).action, None, "no re-arm");
+        assert_eq!(s.handle(VK_RMENU, false).action, None);
+        assert_eq!(s.handle(VK_RMENU, true).action, ALONE);
+    }
+
+    #[test]
+    fn a_modifier_pressed_while_another_key_is_down_does_nothing() {
+        let mut s = state(vec![], "rightalt", ActivationMode::Hold);
+        s.handle(VK_E, true);
+        assert_eq!(s.handle(VK_RMENU, true).action, None);
+        assert_eq!(s.handle(VK_E, false).action, None);
+        assert_eq!(s.handle(VK_RMENU, false).action, None);
+    }
+
+    #[test]
+    fn toggle_mode_fires_a_modifier_binding_on_a_clean_release() {
+        let mut s = state(vec![], "rightalt", ActivationMode::Toggle);
+        let down = s.handle(VK_RMENU, true);
+        assert_eq!(down.action, None);
+        assert!(down.mask, "a lone Alt release would focus the menu bar");
+        assert_eq!(s.handle(VK_RMENU, false).action, Some(HotkeyAction::Toggle));
+
+        s.handle(VK_RMENU, true);
+        s.handle(VK_E, true);
+        s.handle(VK_E, false);
+        assert_eq!(s.handle(VK_RMENU, false).action, None);
+    }
+
+    /// A cancel combo built on the binding's own modifier is still another
+    /// key: letting it go must not re-arm the hold or toggle.
+    #[test]
+    fn a_cancel_combo_spoils_the_modifier_binding_under_it() {
+        const VK_X: Vk = 0x58;
+        for mode in [ActivationMode::Hold, ActivationMode::Toggle] {
+            let mut cfg = config(vec![], "rightalt");
+            cfg.cancel_dictation = KeyCombo {
+                modifiers: vec![Modifier::Alt],
+                key: "x".into(),
+            };
+            let mut s = WinHotkeyState::new(WinSnapshot::from_config(&cfg, mode).unwrap());
+            s.handle(VK_RMENU, true);
+            assert_eq!(s.handle(VK_X, true).action, Some(HotkeyAction::Cancel));
+            assert_eq!(s.handle(VK_X, false).action, None, "{mode:?}");
+            assert_eq!(s.handle(VK_RMENU, false).action, None, "{mode:?}");
+        }
+    }
+
+    /// The settings recorder must see only the keys the user pressed.
+    #[test]
+    fn no_mask_key_is_sent_while_a_binding_is_recorded() {
+        let mut s = state(vec![], "rightalt", ActivationMode::Hold);
+        s.paused = true;
+        assert!(!s.handle(VK_RMENU, true).mask);
+    }
+
+    /// Win+L locks the session and the hook never sees L come up. Without a
+    /// prune that phantom L spoils every later press of the binding.
+    #[test]
+    fn pruning_a_key_whose_release_was_missed_revives_the_binding() {
+        const VK_L: Vk = 0x4C;
+        let mut s = state(vec![], "rightalt", ActivationMode::Hold);
+        s.handle(VK_L, true);
+        assert!(!s.wants_prune(VK_L, true), "only a binding key asks");
+        assert!(s.wants_prune(VK_RMENU, true));
+
+        s.prune_pressed(|vk| vk != VK_L);
+        assert_eq!(s.handle(VK_RMENU, true).action, ALONE);
     }
 
     #[test]
@@ -475,8 +751,14 @@ mod tests {
         let mut s = state(vec![Modifier::Ctrl], "space", ActivationMode::Hold);
 
         s.handle(VK_LCONTROL, true);
-        assert_eq!(s.handle(VK_SPACE, true).action, Some(HotkeyAction::Start));
-        assert_eq!(s.handle(VK_SPACE, false).action, Some(HotkeyAction::Stop));
+        assert_eq!(
+            s.handle(VK_SPACE, true).action,
+            Some(HotkeyAction::Press { alone: false })
+        );
+        assert_eq!(
+            s.handle(VK_SPACE, false).action,
+            Some(HotkeyAction::Release)
+        );
     }
 
     /// Letting go of the modifier first is the common way a hold ends.
@@ -485,10 +767,13 @@ mod tests {
         let mut s = state(vec![Modifier::Ctrl], "space", ActivationMode::Hold);
 
         s.handle(VK_LCONTROL, true);
-        assert_eq!(s.handle(VK_SPACE, true).action, Some(HotkeyAction::Start));
+        assert_eq!(
+            s.handle(VK_SPACE, true).action,
+            Some(HotkeyAction::Press { alone: false })
+        );
         assert_eq!(
             s.handle(VK_LCONTROL, false).action,
-            Some(HotkeyAction::Stop)
+            Some(HotkeyAction::Release)
         );
     }
 
@@ -535,7 +820,10 @@ mod tests {
         let mut s = state(vec![], "f9", ActivationMode::Hold);
         let vk_f9 = key_name_to_vk("f9").unwrap();
 
-        assert_eq!(s.handle(vk_f9, true).action, Some(HotkeyAction::Start));
+        assert_eq!(
+            s.handle(vk_f9, true).action,
+            Some(HotkeyAction::Press { alone: false })
+        );
         assert_eq!(s.handle(VK_ESCAPE, true).action, Some(HotkeyAction::Cancel));
         assert_eq!(
             s.handle(vk_f9, false).action,
@@ -561,7 +849,10 @@ mod tests {
 
         // Letting go and pressing again is a fresh hold.
         assert_eq!(s.handle(vk_f9, false).action, None);
-        assert_eq!(s.handle(vk_f9, true).action, Some(HotkeyAction::Start));
+        assert_eq!(
+            s.handle(vk_f9, true).action,
+            Some(HotkeyAction::Press { alone: false })
+        );
     }
 
     /// The mirror of the stuck-key rule the Linux backend spells out: a press
@@ -623,7 +914,10 @@ mod tests {
     fn retarget_clears_an_active_hold_without_emitting_stop() {
         let mut s = state(vec![Modifier::Ctrl], "space", ActivationMode::Hold);
         s.handle(VK_LCONTROL, true);
-        assert_eq!(s.handle(VK_SPACE, true).action, Some(HotkeyAction::Start));
+        assert_eq!(
+            s.handle(VK_SPACE, true).action,
+            Some(HotkeyAction::Press { alone: false })
+        );
 
         s.retarget(
             WinSnapshot::from_config(&config(vec![Modifier::Alt], "f9"), ActivationMode::Hold)

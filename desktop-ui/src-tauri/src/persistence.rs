@@ -1242,7 +1242,7 @@ fn validate_api_url(url: &url::Url, field: &str) -> Result<(), String> {
 /// Maximum number of modifier+key parts in a hotkey combo.
 const MAX_COMBO_PARTS: usize = 8;
 
-fn parse_key_combo(raw: &str) -> Result<KeyCombo, String> {
+pub(crate) fn parse_key_combo(raw: &str) -> Result<KeyCombo, String> {
     let raw_parts: Vec<_> = raw
         .split('+')
         .map(str::trim)

@@ -22,7 +22,7 @@ msgstr "— 설정 › 받아쓰기에서 언제든지 바꿀 수 있습니다."
 msgid "“{0}” will stop expanding. The template text is not recoverable."
 msgstr "“{0}”은(는) 더 이상 확장되지 않습니다. 템플릿 텍스트는 복구할 수 없습니다."
 
-#: src/features/settings/components/hotkey-utils.ts:184
+#: src/features/settings/components/hotkey-utils.ts:268
 msgid "\"{triggerKey}\" isn't supported as a hotkey."
 msgstr "'{triggerKey}' 키는 단축키로 지원되지 않습니다."
 
@@ -83,9 +83,13 @@ msgstr "{mins, plural, other {#분 전}}"
 msgid "{page} / {totalPages}"
 msgstr "{page} / {totalPages}"
 
-#: src/features/settings/sections/dictation-section.tsx:64
+#: src/features/settings/sections/dictation-section.tsx:92
 msgid "{saved} (unavailable)"
 msgstr "{saved} (사용 불가)"
+
+#: src/features/settings/components/hotkey-utils.ts:259
+msgid "{shown} on its own is part of too many shortcuts. Use the right-hand key or add another modifier."
+msgstr "{shown} 단독으로는 너무 많은 단축키에 쓰입니다. 오른쪽 키를 사용하거나 보조 키를 추가하세요."
 
 #: src/features/overview/overview-page.tsx:121
 msgid "{todayMinutes} min today"
@@ -159,8 +163,8 @@ msgstr "활성"
 msgid "Active style"
 msgstr "활성 스타일"
 
-#: src/features/settings/sections/dictation-section.tsx:154
-#: src/features/settings/sections/dictation-section.tsx:160
+#: src/features/settings/sections/dictation-section.tsx:209
+#: src/features/settings/sections/dictation-section.tsx:215
 msgid "Adaptive gain control"
 msgstr "적응형 게인 제어"
 
@@ -400,7 +404,7 @@ msgstr "내장"
 msgid "Cancel"
 msgstr "취소"
 
-#: src/features/settings/sections/dictation-section.tsx:86
+#: src/features/settings/sections/dictation-section.tsx:115
 msgid "Cancel current recording"
 msgstr "현재 녹음 취소"
 
@@ -430,7 +434,7 @@ msgstr "대문자"
 msgid "Capture by voice"
 msgstr "음성으로 등록"
 
-#: src/features/settings/sections/dictation-section.tsx:135
+#: src/features/settings/sections/dictation-section.tsx:190
 msgid "Capture device and how recording detects when you speak."
 msgstr "녹음 장치와 말소리를 감지하는 방식입니다."
 
@@ -536,7 +540,7 @@ msgstr "코드와 개발자 커뮤니케이션"
 msgid "Collapse sidebar"
 msgstr "사이드바 접기"
 
-#: src/features/settings/components/hotkey-utils.ts:173
+#: src/features/settings/components/hotkey-utils.ts:247
 msgid "Combo must include a non-modifier key."
 msgstr "단축키에는 보조 키(Ctrl, Shift 등)가 아닌 키가 하나 이상 있어야 합니다."
 
@@ -656,7 +660,7 @@ msgstr "Ctrl+Space"
 msgid "Cue volume"
 msgstr "알림음 볼륨"
 
-#: src/features/settings/components/key-capture-input.tsx:172
+#: src/features/settings/components/key-capture-input.tsx:242
 msgid "Current binding: {value}. Click to change."
 msgstr "현재 단축키: {value}. 클릭하면 변경합니다."
 
@@ -773,7 +777,7 @@ msgstr "아무것도 들리지 않았습니다 — 마이크에 조금 더 가�
 msgid "Discard dictation"
 msgstr "받아쓰기 취소"
 
-#: src/features/settings/sections/dictation-section.tsx:87
+#: src/features/settings/sections/dictation-section.tsx:116
 msgid "Discard the current draft and return to idle. Click the binding to change it."
 msgstr "현재 초안을 버리고 대기 상태로 돌아갑니다. 단축키를 클릭하면 변경할 수 있습니다."
 
@@ -915,7 +919,7 @@ msgstr "엔진"
 msgid "Enter Lune Voice"
 msgstr "Lune Voice 열기"
 
-#: src/features/settings/sections/dictation-section.tsx:155
+#: src/features/settings/sections/dictation-section.tsx:210
 msgid "Evens out the microphone level before transcription. Helps quiet mics and noisy rooms."
 msgstr "텍스트 변환 전에 마이크 레벨을 고르게 맞춥니다. 소리가 작은 마이크와 시끄러운 방에서 도움이 됩니다."
 
@@ -1125,7 +1129,7 @@ msgstr "기록 영구 보관"
 msgid "History retention"
 msgstr "기록 보관 기간"
 
-#: src/features/settings/sections/dictation-section.tsx:124
+#: src/features/settings/sections/dictation-section.tsx:179
 msgid "Hold is unavailable right now, so the shortcut toggles recording instead. Grant keyboard access to use Hold."
 msgstr "지금은 누르고 있기를 사용할 수 없어 단축키가 녹음을 켜고 끕니다. 누르고 있기를 사용하려면 키보드 접근 권한을 허용하세요."
 
@@ -1136,6 +1140,10 @@ msgstr "단축키를 누른 채 말하면 커서가 있는 곳에 텍스트가 �
 #: src/features/settings/data/settings-data.ts:100
 msgid "Hold the hotkey while speaking, release to stop. Better for quick bursts."
 msgstr "말하는 동안 단축키를 누르고 있다가 놓으면 멈춥니다. 짧게 말할 때 좋습니다."
+
+#: src/features/settings/sections/dictation-section.tsx:128
+msgid "Hold the shortcut to dictate. Double-tap it to keep recording hands-free, then tap once to stop."
+msgstr "단축키를 누르고 있는 동안 받아쓰기합니다. 빠르게 두 번 누르면 손을 떼도 녹음이 계속되고, 한 번 더 누르면 중지됩니다."
 
 #: src/features/settings/data/settings-data.ts:99
 msgid "Hold while speaking"
@@ -1391,9 +1399,9 @@ msgstr "중형"
 msgid "meeting header"
 msgstr "회의 머리글"
 
-#: src/features/settings/sections/dictation-section.tsx:134
-#: src/features/settings/sections/dictation-section.tsx:139
-#: src/features/settings/sections/dictation-section.tsx:145
+#: src/features/settings/sections/dictation-section.tsx:189
+#: src/features/settings/sections/dictation-section.tsx:194
+#: src/features/settings/sections/dictation-section.tsx:200
 #: src/features/welcome/components/ready-checks.tsx:90
 msgid "Microphone"
 msgstr "마이크"
@@ -1640,6 +1648,10 @@ msgstr "OpenAI 호환 API"
 msgid "Optional"
 msgstr "선택 사항"
 
+#: src/features/settings/components/key-capture-input.tsx:63
+msgid "Or pick a key that types nothing:"
+msgstr "또는 아무것도 입력하지 않는 키를 선택하세요:"
+
 #: src/components/feedback/help-feedback-dialog.tsx:69
 msgid "or send directly"
 msgstr "또는 바로 보내기"
@@ -1762,11 +1774,11 @@ msgstr "표시기가 처음 나타나는 기본 모서리 또는 가장자리입
 msgid "Press"
 msgstr "받아쓰기를 시작하려면"
 
-#: src/features/settings/components/key-capture-input.tsx:171
+#: src/features/settings/components/key-capture-input.tsx:241
 msgid "Press keys to set hotkey. Hold Escape to cancel, or click again to keep the current one"
 msgstr "키를 눌러 단축키를 설정하세요. Esc를 길게 누르면 취소되고, 다시 클릭하면 현재 설정을 유지합니다"
 
-#: src/features/settings/components/key-capture-input.tsx:189
+#: src/features/settings/components/key-capture-input.tsx:259
 msgid "Press keys…"
 msgstr "키를 누르세요…"
 
@@ -1774,7 +1786,7 @@ msgstr "키를 누르세요…"
 msgid "Press the hotkey to start, press again to stop. Easiest for longer dictations."
 msgstr "단축키를 눌러 시작하고 다시 눌러 멈춥니다. 긴 받아쓰기에 가장 편합니다."
 
-#: src/features/settings/components/key-capture-input.tsx:198
+#: src/features/settings/components/key-capture-input.tsx:268
 msgid "Press your combo — hold Esc or click away to cancel"
 msgstr "원하는 조합을 누르세요 — Esc를 길게 누르거나 바깥을 클릭하면 취소됩니다"
 
@@ -1839,8 +1851,8 @@ msgstr "준비됨"
 msgid "Recent sessions"
 msgstr "최근 세션"
 
-#: src/features/settings/sections/dictation-section.tsx:96
-#: src/features/settings/sections/dictation-section.tsx:102
+#: src/features/settings/sections/dictation-section.tsx:125
+#: src/features/settings/sections/dictation-section.tsx:135
 msgid "Recording mode"
 msgstr "녹음 모드"
 
@@ -2068,7 +2080,7 @@ msgstr "설정"
 msgid "Settings sections"
 msgstr "설정 섹션"
 
-#: src/features/settings/sections/dictation-section.tsx:71
+#: src/features/settings/sections/dictation-section.tsx:99
 #: src/features/styles/components/style-hero.tsx:25
 msgid "Shortcuts"
 msgstr "단축키"
@@ -2101,7 +2113,7 @@ msgstr "한 자리 수도 숫자로"
 msgid "Single digits too (\"two things\" → \"2 things\")"
 msgstr "한 자리 수도 숫자로(\"two things\" → \"2 things\")"
 
-#: src/features/settings/components/hotkey-utils.ts:180
+#: src/features/settings/components/hotkey-utils.ts:254
 msgid "Single letter keys require at least one modifier (Ctrl, Shift, Alt, or Meta)."
 msgstr "한 글자 키에는 보조 키(Ctrl, Shift, Alt, Meta)가 하나 이상 필요합니다."
 
@@ -2192,11 +2204,11 @@ msgstr "받아쓰기 시작"
 msgid "Start minimized"
 msgstr "최소화된 상태로 시작"
 
-#: src/features/settings/sections/dictation-section.tsx:76
+#: src/features/settings/sections/dictation-section.tsx:104
 msgid "Start or stop recording"
 msgstr "녹음 시작 또는 중지"
 
-#: src/features/settings/sections/dictation-section.tsx:72
+#: src/features/settings/sections/dictation-section.tsx:100
 msgid "Start, stop, and cancel dictation without leaving your work."
 msgstr "작업 중인 화면을 벗어나지 않고 받아쓰기를 시작, 중지, 취소합니다."
 
@@ -2265,9 +2277,13 @@ msgstr "밝은 테마로 전환"
 msgid "System"
 msgstr "시스템"
 
-#: src/features/settings/sections/dictation-section.tsx:57
+#: src/features/settings/sections/dictation-section.tsx:85
 msgid "System default"
 msgstr "시스템 기본값"
+
+#: src/features/settings/sections/dictation-section.tsx:168
+msgid "Tapping Super also opens your desktop's launcher. Turn that off in your desktop's settings, or add another modifier."
+msgstr "Super 키를 누르면 데스크톱의 실행기도 열립니다. 데스크톱 설정에서 끄거나 보조 키를 추가하세요."
 
 #: src/features/dictionary/components/dictionary-table.tsx:189
 msgid "Teach Lune Voice your words"
@@ -2305,7 +2321,7 @@ msgstr "말하는 언어입니다. Parakeet은 이 설정이 필요합니다."
 msgid "The last dictation failed. Retry reloads the speech engine."
 msgstr "마지막 받아쓰기가 실패했습니다. 다시 시도하면 음성 엔진을 다시 불러옵니다."
 
-#: src/features/settings/sections/dictation-section.tsx:77
+#: src/features/settings/sections/dictation-section.tsx:105
 msgid "The main shortcut used for voice typing. Click the binding to change it."
 msgstr "음성 입력에 사용하는 기본 단축키입니다. 단축키를 클릭하면 변경할 수 있습니다."
 
@@ -2367,11 +2383,11 @@ msgstr "을(를) 누르세요"
 msgid "Today"
 msgstr "오늘"
 
-#: src/features/settings/sections/dictation-section.tsx:114
+#: src/features/settings/sections/dictation-section.tsx:147
 msgid "Toggle and cancel are bound to the same key combo. One will override the other."
 msgstr "시작/중지와 취소에 같은 단축키가 지정되어 있습니다. 한쪽이 다른 쪽을 덮어씁니다."
 
-#: src/features/settings/sections/dictation-section.tsx:97
+#: src/features/settings/sections/dictation-section.tsx:129
 msgid "Toggle is easiest for longer dictation. Hold is better for quick bursts."
 msgstr "긴 받아쓰기에는 눌러서 시작/중지 방식이 가장 편하고, 짧게 말할 때는 누르고 있기 방식이 좋습니다."
 
@@ -2510,6 +2526,10 @@ msgstr "GPU 가속 사용"
 msgid "Use hardware acceleration"
 msgstr "하드웨어 가속 사용"
 
+#: src/features/settings/components/hotkey-utils.ts:264
+msgid "Use only one side of each modifier."
+msgstr "각 보조 키는 한쪽만 사용하세요."
+
 #: src/features/styles/components/style-preset-card.tsx:47
 msgid "Use the {name} style"
 msgstr "{name} 스타일 사용"
@@ -2605,7 +2625,7 @@ msgstr "받아쓰는 동안 표시기가 나타나는 시점입니다."
 msgid "Where the pill sits on screen. Dragging it overrides the preset until you reset."
 msgstr "화면에서 표시기가 놓이는 위치입니다. 표시기를 끌어서 옮기면 초기화할 때까지 그 위치가 유지됩니다."
 
-#: src/features/settings/sections/dictation-section.tsx:140
+#: src/features/settings/sections/dictation-section.tsx:195
 msgid "Which input device dictation captures from. Changes apply right away."
 msgstr "받아쓰기에 사용할 입력 장치입니다. 변경 사항은 즉시 적용됩니다."
 
@@ -2681,6 +2701,10 @@ msgstr "최신 상태입니다"
 #: src/features/settings/components/openai-fields.tsx:50
 msgid "Your API key. Leave it blank to keep the saved key — or if the endpoint runs on your own machine or network and needs none."
 msgstr "API 키입니다. 저장된 키를 그대로 쓰려면, 또는 엔드포인트가 내 컴퓨터나 네트워크에서 실행되어 키가 필요 없다면 비워 두세요."
+
+#: src/features/settings/sections/dictation-section.tsx:157
+msgid "Your desktop also uses this shortcut for {clashingShortcuts}. Both will run when you press it."
+msgstr "데스크톱에서도 이 단축키를 {clashingShortcuts}에 사용합니다. 누르면 둘 다 실행됩니다."
 
 #: src/features/shell/config/navigation.ts:55
 msgid "Your dictation at a glance"

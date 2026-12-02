@@ -566,6 +566,18 @@ pub struct GpuInstallProgressDto {
     pub done: bool,
 }
 
+/// What the desktop also does with a hotkey. The Linux listener reads keys
+/// without taking them, so both would run.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, TS)]
+#[ts(export, export_to = "../../src/lib/backend/generated/")]
+#[serde(rename_all = "camelCase")]
+pub struct HotkeyClashesDto {
+    /// Names of the desktop shortcuts bound to the same keys.
+    pub shortcuts: Vec<String>,
+    /// A lone Super also opens the desktop's application launcher.
+    pub launcher: bool,
+}
+
 #[derive(Debug, Clone, Serialize, TS)]
 #[ts(export, export_to = "../../src/lib/backend/generated/")]
 #[serde(rename_all = "camelCase")]

@@ -3,7 +3,10 @@
 import { describe, expect, test } from "bun:test";
 import {
   buildCombo,
+  buildModifierCombo,
   buildMouseCombo,
+  displayCombo,
+  isModifierCode,
   validateCombo,
 } from "../../src/features/settings/components/hotkey-utils";
 
@@ -166,5 +169,63 @@ describe("validateCombo", () => {
   test("validation is case-insensitive for the key", () => {
     expect(validateCombo("Ctrl+SPACE")).toBeNull();
     expect(validateCombo("Ctrl+escape")).toBeNull();
+  });
+
+  test("accepts F13 to F24, which no keyboard types with", () => {
+    expect(validateCombo("F13")).toBeNull();
+    expect(validateCombo("F24")).toBeNull();
+    expect(validateCombo("F25")?.message).toContain("isn't supported");
+  });
+
+  test("accepts a modifier that few shortcuts use on its own", () => {
+    expect(validateCombo("RightAlt")).toBeNull();
+    expect(validateCombo("RightCtrl")).toBeNull();
+    expect(validateCombo("LeftSuper")).toBeNull();
+    expect(validateCombo("Ctrl+LeftSuper")).toBeNull();
+    expect(validateCombo("Ctrl+LeftShift")).toBeNull();
+  });
+
+  test("rejects a lone modifier that nearly every shortcut starts with", () => {
+    for (const key of ["LeftCtrl", "LeftShift", "LeftAlt"]) {
+      expect(validateCombo(key)?.message).toContain("too many shortcuts");
+    }
+  });
+
+  test("rejects both sides of one modifier", () => {
+    expect(validateCombo("Ctrl+RightCtrl")?.message).toContain("one side");
+  });
+});
+
+describe("buildModifierCombo", () => {
+  test("a lone modifier is its sided key", () => {
+    expect(buildModifierCombo(["AltRight"])).toBe("RightAlt");
+    expect(buildModifierCombo(["MetaLeft"])).toBe("LeftSuper");
+  });
+
+  test("the last modifier pressed is the key and the rest are its modifiers", () => {
+    expect(buildModifierCombo(["ControlLeft", "MetaLeft"])).toBe("Ctrl+LeftSuper");
+    expect(buildModifierCombo(["MetaLeft", "ControlLeft"])).toBe("Meta+LeftCtrl");
+    expect(buildModifierCombo(["ShiftLeft", "ControlLeft", "AltRight"])).toBe(
+      "Ctrl+Shift+RightAlt",
+    );
+  });
+
+  test("nothing held, or only unknown codes, is no combo", () => {
+    expect(buildModifierCombo([])).toBeNull();
+    expect(buildModifierCombo(["KeyA"])).toBeNull();
+    expect(isModifierCode("KeyA")).toBe(false);
+    expect(isModifierCode("ShiftRight")).toBe(true);
+  });
+});
+
+describe("displayCombo", () => {
+  test("spaces out the parts and the side of a modifier", () => {
+    expect(displayCombo("Ctrl+LeftSuper")).toBe("Ctrl + Left Super");
+    expect(displayCombo("RightAlt")).toBe("Right Alt");
+  });
+
+  test("leaves the arrow keys alone", () => {
+    expect(displayCombo("Ctrl+Right")).toBe("Ctrl + Right");
+    expect(displayCombo("Left")).toBe("Left");
   });
 });

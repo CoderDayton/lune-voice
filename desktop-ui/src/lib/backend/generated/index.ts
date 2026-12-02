@@ -13,6 +13,7 @@ export type { GpuBackendStatusDto } from './GpuBackendStatusDto';
 export type { GpuInstallProgressDto } from './GpuInstallProgressDto';
 export type { HistoryItemDto } from './HistoryItemDto';
 export type { HistoryPageDto } from './HistoryPageDto';
+export type { HotkeyClashesDto } from './HotkeyClashesDto';
 export type { LlmBackendTypeDto } from './LlmBackendTypeDto';
 export type { MonitorInfoDto } from './MonitorInfoDto';
 export type { PillAnchorDto } from './PillAnchorDto';

@@ -22,7 +22,7 @@ msgstr "— jederzeit unter Einstellungen › Diktat änderbar."
 msgid "“{0}” will stop expanding. The template text is not recoverable."
 msgstr "„{0}“ wird nicht mehr erweitert. Der Vorlagentext kann nicht wiederhergestellt werden."
 
-#: src/features/settings/components/hotkey-utils.ts:184
+#: src/features/settings/components/hotkey-utils.ts:268
 msgid "\"{triggerKey}\" isn't supported as a hotkey."
 msgstr "„{triggerKey}“ wird als Tastenkürzel nicht unterstützt."
 
@@ -83,9 +83,13 @@ msgstr "{mins, plural, one {vor # Minute} other {vor # Minuten}}"
 msgid "{page} / {totalPages}"
 msgstr "{page} / {totalPages}"
 
-#: src/features/settings/sections/dictation-section.tsx:64
+#: src/features/settings/sections/dictation-section.tsx:92
 msgid "{saved} (unavailable)"
 msgstr "{saved} (nicht verfügbar)"
+
+#: src/features/settings/components/hotkey-utils.ts:259
+msgid "{shown} on its own is part of too many shortcuts. Use the right-hand key or add another modifier."
+msgstr "{shown} allein ist Teil zu vieler Tastenkombinationen. Nehmen Sie die rechte Taste oder fügen Sie eine weitere Zusatztaste hinzu."
 
 #: src/features/overview/overview-page.tsx:121
 msgid "{todayMinutes} min today"
@@ -159,8 +163,8 @@ msgstr "Aktiv"
 msgid "Active style"
 msgstr "Aktiver Stil"
 
-#: src/features/settings/sections/dictation-section.tsx:154
-#: src/features/settings/sections/dictation-section.tsx:160
+#: src/features/settings/sections/dictation-section.tsx:209
+#: src/features/settings/sections/dictation-section.tsx:215
 msgid "Adaptive gain control"
 msgstr "Adaptive Verstärkungsregelung"
 
@@ -400,7 +404,7 @@ msgstr "Integriert"
 msgid "Cancel"
 msgstr "Abbrechen"
 
-#: src/features/settings/sections/dictation-section.tsx:86
+#: src/features/settings/sections/dictation-section.tsx:115
 msgid "Cancel current recording"
 msgstr "Aktuelle Aufnahme abbrechen"
 
@@ -430,7 +434,7 @@ msgstr "Großschreibung"
 msgid "Capture by voice"
 msgstr "Per Sprache aufnehmen"
 
-#: src/features/settings/sections/dictation-section.tsx:135
+#: src/features/settings/sections/dictation-section.tsx:190
 msgid "Capture device and how recording detects when you speak."
 msgstr "Aufnahmegerät und wie die Aufnahme erkennt, wann Sie sprechen."
 
@@ -536,7 +540,7 @@ msgstr "Code und Kommunikation unter Entwicklern"
 msgid "Collapse sidebar"
 msgstr "Seitenleiste einklappen"
 
-#: src/features/settings/components/hotkey-utils.ts:173
+#: src/features/settings/components/hotkey-utils.ts:247
 msgid "Combo must include a non-modifier key."
 msgstr "Die Kombination muss eine Taste enthalten, die keine Zusatztaste ist."
 
@@ -656,7 +660,7 @@ msgstr "Ctrl+Space"
 msgid "Cue volume"
 msgstr "Signaltonlautstärke"
 
-#: src/features/settings/components/key-capture-input.tsx:172
+#: src/features/settings/components/key-capture-input.tsx:242
 msgid "Current binding: {value}. Click to change."
 msgstr "Aktuelle Belegung: {value}. Zum Ändern klicken."
 
@@ -773,7 +777,7 @@ msgstr "Nichts verstanden — bitte erneut versuchen, etwas näher am Mikrofon."
 msgid "Discard dictation"
 msgstr "Diktat verwerfen"
 
-#: src/features/settings/sections/dictation-section.tsx:87
+#: src/features/settings/sections/dictation-section.tsx:116
 msgid "Discard the current draft and return to idle. Click the binding to change it."
 msgstr "Verwirft den aktuellen Entwurf und kehrt in den Ruhezustand zurück. Klicken Sie auf die Belegung, um sie zu ändern."
 
@@ -915,7 +919,7 @@ msgstr "Engine"
 msgid "Enter Lune Voice"
 msgstr "Lune Voice öffnen"
 
-#: src/features/settings/sections/dictation-section.tsx:155
+#: src/features/settings/sections/dictation-section.tsx:210
 msgid "Evens out the microphone level before transcription. Helps quiet mics and noisy rooms."
 msgstr "Gleicht den Mikrofonpegel vor der Transkription aus. Hilft bei leisen Mikrofonen und lauten Räumen."
 
@@ -1125,7 +1129,7 @@ msgstr "Verlauf wird dauerhaft aufbewahrt"
 msgid "History retention"
 msgstr "Aufbewahrung des Verlaufs"
 
-#: src/features/settings/sections/dictation-section.tsx:124
+#: src/features/settings/sections/dictation-section.tsx:179
 msgid "Hold is unavailable right now, so the shortcut toggles recording instead. Grant keyboard access to use Hold."
 msgstr "Gedrückt halten ist gerade nicht verfügbar, daher schaltet das Tastenkürzel die Aufnahme stattdessen ein und aus. Erlauben Sie den Tastaturzugriff, um „Gedrückt halten“ zu nutzen."
 
@@ -1136,6 +1140,10 @@ msgstr "Halten Sie das Tastenkürzel gedrückt und sprechen Sie – Ihre Worte l
 #: src/features/settings/data/settings-data.ts:100
 msgid "Hold the hotkey while speaking, release to stop. Better for quick bursts."
 msgstr "Halten Sie das Tastenkürzel beim Sprechen gedrückt und lassen Sie es zum Beenden los. Besser für kurze Einwürfe."
+
+#: src/features/settings/sections/dictation-section.tsx:128
+msgid "Hold the shortcut to dictate. Double-tap it to keep recording hands-free, then tap once to stop."
+msgstr "Halten Sie die Tastenkombination gedrückt, um zu diktieren. Zweimal kurz drücken, um freihändig weiter aufzunehmen, dann einmal drücken zum Beenden."
 
 #: src/features/settings/data/settings-data.ts:99
 msgid "Hold while speaking"
@@ -1391,9 +1399,9 @@ msgstr "Mittel"
 msgid "meeting header"
 msgstr "Besprechungskopf"
 
-#: src/features/settings/sections/dictation-section.tsx:134
-#: src/features/settings/sections/dictation-section.tsx:139
-#: src/features/settings/sections/dictation-section.tsx:145
+#: src/features/settings/sections/dictation-section.tsx:189
+#: src/features/settings/sections/dictation-section.tsx:194
+#: src/features/settings/sections/dictation-section.tsx:200
 #: src/features/welcome/components/ready-checks.tsx:90
 msgid "Microphone"
 msgstr "Mikrofon"
@@ -1640,6 +1648,10 @@ msgstr "OpenAI-kompatible API"
 msgid "Optional"
 msgstr "Optional"
 
+#: src/features/settings/components/key-capture-input.tsx:63
+msgid "Or pick a key that types nothing:"
+msgstr "Oder eine Taste wählen, die nichts tippt:"
+
 #: src/components/feedback/help-feedback-dialog.tsx:69
 msgid "or send directly"
 msgstr "oder direkt senden"
@@ -1762,11 +1774,11 @@ msgstr "Voreingestellte Ecke oder Kante, an der die Anzeige anfangs erscheint."
 msgid "Press"
 msgstr "Drücken Sie"
 
-#: src/features/settings/components/key-capture-input.tsx:171
+#: src/features/settings/components/key-capture-input.tsx:241
 msgid "Press keys to set hotkey. Hold Escape to cancel, or click again to keep the current one"
 msgstr "Tasten drücken, um das Tastenkürzel festzulegen. Esc gedrückt halten zum Abbrechen oder erneut klicken, um das aktuelle zu behalten"
 
-#: src/features/settings/components/key-capture-input.tsx:189
+#: src/features/settings/components/key-capture-input.tsx:259
 msgid "Press keys…"
 msgstr "Tasten drücken…"
 
@@ -1774,7 +1786,7 @@ msgstr "Tasten drücken…"
 msgid "Press the hotkey to start, press again to stop. Easiest for longer dictations."
 msgstr "Tastenkürzel zum Starten drücken, erneut zum Beenden. Am einfachsten für längere Diktate."
 
-#: src/features/settings/components/key-capture-input.tsx:198
+#: src/features/settings/components/key-capture-input.tsx:268
 msgid "Press your combo — hold Esc or click away to cancel"
 msgstr "Ihre Kombination drücken — Esc halten oder danebenklicken zum Abbrechen"
 
@@ -1839,8 +1851,8 @@ msgstr "Bereit"
 msgid "Recent sessions"
 msgstr "Letzte Sitzungen"
 
-#: src/features/settings/sections/dictation-section.tsx:96
-#: src/features/settings/sections/dictation-section.tsx:102
+#: src/features/settings/sections/dictation-section.tsx:125
+#: src/features/settings/sections/dictation-section.tsx:135
 msgid "Recording mode"
 msgstr "Aufnahmemodus"
 
@@ -2068,7 +2080,7 @@ msgstr "Einstellungen"
 msgid "Settings sections"
 msgstr "Einstellungsbereiche"
 
-#: src/features/settings/sections/dictation-section.tsx:71
+#: src/features/settings/sections/dictation-section.tsx:99
 #: src/features/styles/components/style-hero.tsx:25
 msgid "Shortcuts"
 msgstr "Tastenkürzel"
@@ -2101,7 +2113,7 @@ msgstr "Einzelne Ziffern auch"
 msgid "Single digits too (\"two things\" → \"2 things\")"
 msgstr "Einzelne Ziffern auch („zwei Dinge“ → „2 Dinge“)"
 
-#: src/features/settings/components/hotkey-utils.ts:180
+#: src/features/settings/components/hotkey-utils.ts:254
 msgid "Single letter keys require at least one modifier (Ctrl, Shift, Alt, or Meta)."
 msgstr "Einzelne Buchstabentasten brauchen mindestens eine Zusatztaste (Strg, Umschalt, Alt oder Meta)."
 
@@ -2192,11 +2204,11 @@ msgstr "Diktat starten"
 msgid "Start minimized"
 msgstr "Minimiert starten"
 
-#: src/features/settings/sections/dictation-section.tsx:76
+#: src/features/settings/sections/dictation-section.tsx:104
 msgid "Start or stop recording"
 msgstr "Aufnahme starten oder beenden"
 
-#: src/features/settings/sections/dictation-section.tsx:72
+#: src/features/settings/sections/dictation-section.tsx:100
 msgid "Start, stop, and cancel dictation without leaving your work."
 msgstr "Diktat starten, beenden und abbrechen, ohne die Arbeit zu unterbrechen."
 
@@ -2265,9 +2277,13 @@ msgstr "Zum hellen Design wechseln"
 msgid "System"
 msgstr "System"
 
-#: src/features/settings/sections/dictation-section.tsx:57
+#: src/features/settings/sections/dictation-section.tsx:85
 msgid "System default"
 msgstr "Systemstandard"
+
+#: src/features/settings/sections/dictation-section.tsx:168
+msgid "Tapping Super also opens your desktop's launcher. Turn that off in your desktop's settings, or add another modifier."
+msgstr "Ein Druck auf Super öffnet auch den Anwendungsstarter Ihres Desktops. Schalten Sie das in den Desktop-Einstellungen ab oder fügen Sie eine weitere Zusatztaste hinzu."
 
 #: src/features/dictionary/components/dictionary-table.tsx:189
 msgid "Teach Lune Voice your words"
@@ -2305,7 +2321,7 @@ msgstr "Die Sprache, die Sie sprechen. Für Parakeet muss sie festgelegt sein."
 msgid "The last dictation failed. Retry reloads the speech engine."
 msgstr "Das letzte Diktat ist fehlgeschlagen. „Erneut versuchen“ lädt die Spracherkennung neu."
 
-#: src/features/settings/sections/dictation-section.tsx:77
+#: src/features/settings/sections/dictation-section.tsx:105
 msgid "The main shortcut used for voice typing. Click the binding to change it."
 msgstr "Das Haupt-Tastenkürzel für die Spracheingabe. Klicken Sie auf die Belegung, um sie zu ändern."
 
@@ -2367,11 +2383,11 @@ msgstr "zum Diktieren"
 msgid "Today"
 msgstr "Heute"
 
-#: src/features/settings/sections/dictation-section.tsx:114
+#: src/features/settings/sections/dictation-section.tsx:147
 msgid "Toggle and cancel are bound to the same key combo. One will override the other."
 msgstr "Umschalten und Abbrechen sind mit derselben Tastenkombination belegt. Eine Belegung überschreibt die andere."
 
-#: src/features/settings/sections/dictation-section.tsx:97
+#: src/features/settings/sections/dictation-section.tsx:129
 msgid "Toggle is easiest for longer dictation. Hold is better for quick bursts."
 msgstr "Umschalten eignet sich am besten für längere Diktate, Gedrückt halten für kurze Einwürfe."
 
@@ -2510,6 +2526,10 @@ msgstr "GPU-Beschleunigung verwenden"
 msgid "Use hardware acceleration"
 msgstr "Hardwarebeschleunigung verwenden"
 
+#: src/features/settings/components/hotkey-utils.ts:264
+msgid "Use only one side of each modifier."
+msgstr "Verwenden Sie von jeder Zusatztaste nur eine Seite."
+
 #: src/features/styles/components/style-preset-card.tsx:47
 msgid "Use the {name} style"
 msgstr "Stil „{name}“ verwenden"
@@ -2605,7 +2625,7 @@ msgstr "Wann die Anzeige beim Diktieren erscheint."
 msgid "Where the pill sits on screen. Dragging it overrides the preset until you reset."
 msgstr "Wo die Anzeige auf dem Bildschirm erscheint. Durch Ziehen wird die Vorgabe überschrieben, bis Sie sie zurücksetzen."
 
-#: src/features/settings/sections/dictation-section.tsx:140
+#: src/features/settings/sections/dictation-section.tsx:195
 msgid "Which input device dictation captures from. Changes apply right away."
 msgstr "Von welchem Eingabegerät das Diktat aufnimmt. Änderungen werden sofort wirksam."
 
@@ -2681,6 +2701,10 @@ msgstr "Sie sind auf dem neuesten Stand"
 #: src/features/settings/components/openai-fields.tsx:50
 msgid "Your API key. Leave it blank to keep the saved key — or if the endpoint runs on your own machine or network and needs none."
 msgstr "Ihr API-Schlüssel. Lassen Sie ihn leer, um den gespeicherten Schlüssel zu behalten — oder wenn der Endpunkt auf Ihrem eigenen Rechner oder Netzwerk läuft und keinen benötigt."
+
+#: src/features/settings/sections/dictation-section.tsx:157
+msgid "Your desktop also uses this shortcut for {clashingShortcuts}. Both will run when you press it."
+msgstr "Ihr Desktop verwendet diese Tastenkombination auch für {clashingShortcuts}. Beim Drücken wird beides ausgelöst."
 
 #: src/features/shell/config/navigation.ts:55
 msgid "Your dictation at a glance"

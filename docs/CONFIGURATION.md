@@ -336,6 +336,11 @@ activation_mode = "Toggle"
 | `Toggle` | Press the hotkey to start, press it again to stop **(default)** |
 | `Hold` | Hold the hotkey while you talk, release to stop |
 
+In `Hold` mode, tapping the hotkey twice within half a second locks dictation
+on, so you can let go. Tap it once more to stop and deliver. A single tap
+shorter than 200 ms is discarded, not transcribed. The cancel key works in
+every state.
+
 ---
 
 ## Pill Overlay
@@ -405,11 +410,60 @@ cancel_dictation = { modifiers = [], key = "Escape" }
 | Field | Type | Description |
 |-------|------|-------------|
 | `modifiers` | list | Combination of `"Ctrl"`, `"Shift"`, `"Alt"`, `"Meta"` |
-| `key` | string | Key name (e.g., `"Space"`, `"Escape"`, `"F5"`), or a mouse side button: `"Mouse4"` (usually Back) or `"Mouse5"` (usually Forward) |
+| `key` | string | Key name (e.g., `"Space"`, `"Escape"`, `"F5"`, `"F13"`–`"F24"`), a mouse side button: `"Mouse4"` (usually Back) or `"Mouse5"` (usually Forward), or one side of a modifier (see below) |
 
 On Linux the side button still reaches apps, so `Mouse4` also goes Back in a
 browser. Reading a mouse needs access to its `/dev/input` node, which the
 `input` group grants.
+
+### Modifier-only hotkeys
+
+A hotkey can be made of modifiers alone. The key is then one physical
+modifier, named by its side: `LeftCtrl`, `RightCtrl`, `LeftShift`,
+`RightShift`, `LeftAlt`, `RightAlt`, `LeftSuper` or `RightSuper`. Any
+`modifiers` beside it match either side.
+
+```toml
+[hotkey]
+toggle_dictation = { modifiers = [], key = "RightAlt" }
+# or two together:
+# toggle_dictation = { modifiers = ["Ctrl"], key = "LeftSuper" }
+```
+
+Such a hotkey counts only while its keys are the only keys down, so it stays
+out of the way of shortcuts that use the same modifiers:
+
+- Dictation starts once the keys have been held alone for 200 ms. Nothing
+  shows or plays before that, and the audio from the moment you pressed is
+  kept, so the first word is not clipped.
+- Press another key inside those 200 ms (`Ctrl+Shift+Space` with a
+  `Ctrl+LeftShift` hotkey, say) and nothing happens at all.
+- Press another key after dictation has started and the dictation is
+  cancelled; nothing is pasted. Mouse clicks don't count, so you can click
+  into a field while holding.
+- In `Toggle` mode the hotkey fires when you let go, if no other key was
+  pressed meanwhile.
+
+`LeftCtrl`, `LeftShift` and `LeftAlt` are refused on their own because nearly
+every shortcut starts with one of them. Only the dictation hotkey can be
+modifier-only, not the cancel key.
+
+Good choices are keys that type nothing: `RightAlt`, `RightCtrl`, or `F13` to
+`F24`. Most keyboards have no F13 key, but a QMK/VIA keyboard can map any spare
+key to it.
+
+On KDE Plasma, Settings warns when the hotkey is also a desktop shortcut,
+and when a lone Super would open the application launcher too. Other desktops
+are not checked.
+
+On Windows a hotkey containing Win or Alt would open the Start menu or focus
+the menu bar on release, so the app sends an unassigned key (`0xE8`) when the
+hotkey fires to stop that. On keyboard layouts with AltGr, Windows reports
+that key as left Ctrl plus right Alt, so `RightAlt` alone does not work
+there; pick `RightCtrl` instead.
+
+Modifier-only hotkeys need the direct keyboard access described above. Where
+the app falls back to the desktop's shortcut registration, they are rejected.
 
 ### Binding through your desktop
 

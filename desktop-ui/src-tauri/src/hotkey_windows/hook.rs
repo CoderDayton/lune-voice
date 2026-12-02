@@ -26,6 +26,9 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use tracing::{info, warn};
 
 use windows_sys::Win32::Foundation::{LPARAM, LRESULT, WPARAM};
+use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
+    GetAsyncKeyState, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_KEYUP, SendInput,
+};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     CallNextHookEx, DispatchMessageW, GetMessageW, KBDLLHOOKSTRUCT, MSG, MSLLHOOKSTRUCT,
     SetWindowsHookExW, TranslateMessage, WH_KEYBOARD_LL, WH_MOUSE_LL, WM_KEYDOWN, WM_KEYUP,
@@ -56,6 +59,12 @@ const XBUTTON1: u32 = 0x0001;
 
 /// Swallow the key: return non-zero instead of chaining.
 const SWALLOW: LRESULT = 1;
+
+/// A virtual key no keyboard has and no application binds. Pressed between a
+/// Win or Alt going down and coming up, it stops Windows reading the pair as
+/// a lone tap that opens Start or focuses the menu bar. AutoHotkey masks with
+/// the same key.
+const VK_MASK: u16 = 0xE8;
 
 // ─── Live configuration ──────────────────────────────────────────────────────
 
@@ -195,20 +204,52 @@ unsafe extern "system" fn mouse_proc(code: i32, wparam: WPARAM, lparam: LPARAM) 
     unsafe { CallNextHookEx(std::ptr::null_mut(), code, wparam, lparam) }
 }
 
+/// Whether Windows reports `vk` as physically held right now.
+fn key_is_down(vk: Vk) -> bool {
+    // SAFETY: no pointers; any virtual-key code is a valid argument.
+    unsafe { GetAsyncKeyState(i32::from(vk)) < 0 }
+}
+
+/// Tap the mask key. The hooks skip it on the way back in: it is injected.
+fn send_mask_key() {
+    let key = |flags| INPUT {
+        r#type: INPUT_KEYBOARD,
+        Anonymous: INPUT_0 {
+            ki: KEYBDINPUT {
+                wVk: VK_MASK,
+                wScan: 0,
+                dwFlags: flags,
+                time: 0,
+                dwExtraInfo: 0,
+            },
+        },
+    };
+    let taps = [key(0), key(KEYEVENTF_KEYUP)];
+    // SAFETY: `taps` is a live array of `taps.len()` initialised `INPUT`s.
+    let sent = unsafe {
+        SendInput(
+            taps.len() as u32,
+            taps.as_ptr(),
+            std::mem::size_of::<INPUT>() as i32,
+        )
+    };
+    if sent != taps.len() as u32 {
+        warn!("mask key not sent; a lone Win or Alt release may open its menu");
+    }
+}
+
 /// Feed one transition to the state machine, publish its action, and report
 /// whether to swallow the event. Shared by both hooks, which run on the same
 /// thread.
 fn feed(vk: Vk, pressed: bool) -> bool {
-    STATE.with(|state| {
+    let decision = STATE.with(|state| {
         let Ok(mut state) = state.try_borrow_mut() else {
             // Re-entered while borrowed. Impossible on one thread that never
             // re-enters, but a panic here would take the hook down and with it
             // every hotkey, so the safe answer is to pass the event through.
-            return false;
+            return None;
         };
-        let Some(state) = state.as_mut() else {
-            return false;
-        };
+        let state = state.as_mut()?;
 
         // Pick up a settings save without restarting the hook.
         let generation = state.live.generation();
@@ -218,12 +259,26 @@ fn feed(vk: Vk, pressed: bool) -> bool {
         }
 
         state.machine.paused = state.sink.is_paused();
+        if state.machine.wants_prune(vk, pressed) {
+            state
+                .machine
+                .prune_pressed(|held| held == vk || key_is_down(held));
+        }
         let decision = state.machine.handle(vk, pressed);
         if let Some(action) = decision.action {
             state.sink.emit(action);
         }
-        decision.swallow
-    })
+        Some(decision)
+    });
+    let Some(decision) = decision else {
+        return false;
+    };
+    // Sent with the state borrow released: the injected key comes back
+    // through this same hook.
+    if decision.mask {
+        send_mask_key();
+    }
+    decision.swallow
 }
 
 // ─── Entry point ─────────────────────────────────────────────────────────────

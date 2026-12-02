@@ -32,6 +32,23 @@ pub enum HotkeyAction {
     Start,
     Stop,
     Cancel,
+    /// The Hold binding went down. `alone` marks a modifier-only binding,
+    /// which has to stay held on its own before it counts.
+    Press {
+        alone: bool,
+    },
+    /// The Hold binding was let go.
+    Release,
+    /// Another key joined a modifier-only binding, so it was a shortcut.
+    Interrupt,
+}
+
+/// An action and when the listener saw it. The consumer can run seconds
+/// behind; the gesture timing must not.
+#[derive(Debug, Clone, Copy)]
+pub struct Intent {
+    pub action: HotkeyAction,
+    pub at: Instant,
 }
 
 /// The hotkey action a second launch asks the running app for:
@@ -85,9 +102,10 @@ impl HotkeyAction {
     /// leaves a live microphone the user believes they already closed.
     const fn safety_code(self) -> u8 {
         match self {
-            Self::Stop => SAFETY_STOP,
-            Self::Cancel => SAFETY_CANCEL,
-            Self::Start | Self::Toggle => SAFETY_NONE,
+            Self::Stop | Self::Release => SAFETY_STOP,
+            // A lost interrupt has no release behind it to end the hold.
+            Self::Cancel | Self::Interrupt => SAFETY_CANCEL,
+            Self::Start | Self::Toggle | Self::Press { .. } => SAFETY_NONE,
         }
     }
 }
@@ -99,7 +117,7 @@ impl HotkeyAction {
 /// keyboard freeze. This type exposes no blocking operation to reach for.
 #[derive(Clone)]
 pub struct HotkeySink {
-    tx: mpsc::Sender<HotkeyAction>,
+    tx: mpsc::Sender<Intent>,
     deferred_stop: Arc<AtomicU8>,
     /// `now_ms` deadline before which starting intents are dropped.
     paused_until: Arc<AtomicU64>,
@@ -145,9 +163,13 @@ impl HotkeySink {
             return;
         }
         info!(?action, "hotkey dispatched");
-        match self.tx.try_send(action) {
+        let intent = Intent {
+            action,
+            at: Instant::now(),
+        };
+        match self.tx.try_send(intent) {
             Ok(()) => {}
-            Err(mpsc::error::TrySendError::Full(action)) => self.shed(action),
+            Err(mpsc::error::TrySendError::Full(intent)) => self.shed(intent.action),
             Err(mpsc::error::TrySendError::Closed(_)) => {
                 warn!("hotkey consumer is gone; intent discarded");
             }
@@ -172,7 +194,7 @@ impl HotkeySink {
 
 /// The consumer's end of the intent channel.
 pub struct HotkeyIntents {
-    rx: mpsc::Receiver<HotkeyAction>,
+    rx: mpsc::Receiver<Intent>,
     deferred_stop: Arc<AtomicU8>,
 }
 
@@ -189,15 +211,28 @@ impl HotkeyIntents {
     /// non-empty channel makes the `recv` below ready immediately. A consumer
     /// parked on an empty channel is therefore a consumer no sender is
     /// shedding into, so checking before awaiting is sufficient.
-    pub async fn recv(&mut self) -> Option<HotkeyAction> {
+    pub async fn recv(&mut self) -> Option<Intent> {
         if let Some(action) = self.take_deferred_stop() {
             let discarded = self.drain();
             if discarded > 0 {
                 warn!(discarded, "deferred stop preempted stale hotkey intents");
             }
-            return Some(action);
+            return Some(Intent {
+                action,
+                at: Instant::now(),
+            });
         }
         self.rx.recv().await
+    }
+
+    #[cfg(test)]
+    async fn recv_action(&mut self) -> Option<HotkeyAction> {
+        self.recv().await.map(|intent| intent.action)
+    }
+
+    #[cfg(test)]
+    fn try_action(&mut self) -> Option<HotkeyAction> {
+        self.rx.try_recv().ok().map(|intent| intent.action)
     }
 
     fn take_deferred_stop(&self) -> Option<HotkeyAction> {
@@ -230,6 +265,223 @@ pub fn intent_channel() -> (HotkeySink, HotkeyIntents) {
         },
         HotkeyIntents { rx, deferred_stop },
     )
+}
+
+// ─── Hold gestures ───────────────────────────────────────────────────────────
+
+/// What the dispatcher runs against the dictation runtime.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Command {
+    Toggle,
+    /// `pressed_at` is when the key went down, so the capture pre-roll can
+    /// reach back to it however late the start runs.
+    Start {
+        pressed_at: Instant,
+    },
+    Stop,
+    Cancel,
+    /// A hold the gesture threw away: a tap too short to hold speech, or one a
+    /// shortcut interrupted. Unlike the cancel key it is never debounced, since
+    /// it can follow a start by any interval.
+    Discard,
+}
+
+/// How long a modifier-only binding must be held alone before it starts a
+/// dictation. Shortcuts built on the same modifiers land inside it.
+pub const ARM_DELAY: Duration = Duration::from_millis(200);
+
+/// A press released within this is a tap, not a hold.
+const TAP_MAX: Duration = Duration::from_millis(200);
+
+/// A second tap must begin within this of the first to lock dictation on.
+const DOUBLE_TAP_WINDOW: Duration = Duration::from_millis(500);
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Phase {
+    Idle,
+    /// Held alone, not started yet.
+    Arming {
+        pressed_at: Instant,
+    },
+    /// Dictating while the binding is held. `after_tap`: this press followed
+    /// a tap, so releasing it quickly locks instead of stopping.
+    Holding {
+        pressed_at: Instant,
+        after_tap: bool,
+    },
+    /// Dictating hands-free after a double tap. `pressing`: the binding is
+    /// down again, and letting it go cleanly stops.
+    Locked {
+        pressing: bool,
+    },
+}
+
+/// Turns Hold-mode key edges into dictation commands: hold to talk, double-tap
+/// to keep dictating hands-free, tap again to stop.
+///
+/// Pure, and timed by the stamps on its inputs, so a consumer that reads them
+/// late still reaches the decision the user's fingers made.
+pub struct HoldGesture {
+    phase: Phase,
+    /// When the last clean tap went down.
+    last_tap: Option<Instant>,
+}
+
+impl Default for HoldGesture {
+    fn default() -> Self {
+        Self {
+            phase: Phase::Idle,
+            last_tap: None,
+        }
+    }
+}
+
+impl HoldGesture {
+    /// When `on_deadline` next has something to do.
+    pub fn deadline(&self) -> Option<Instant> {
+        match self.phase {
+            Phase::Arming { pressed_at } => Some(pressed_at + ARM_DELAY),
+            _ => None,
+        }
+    }
+
+    /// A binding held alone through the arm delay starts dictating.
+    pub fn on_deadline(&mut self, now: Instant) -> Option<Command> {
+        match self.phase {
+            Phase::Arming { pressed_at } if now >= pressed_at + ARM_DELAY => {
+                self.phase = Phase::Holding {
+                    pressed_at,
+                    after_tap: false,
+                };
+                Some(Command::Start { pressed_at })
+            }
+            _ => None,
+        }
+    }
+
+    pub fn is_locked(&self) -> bool {
+        matches!(self.phase, Phase::Locked { .. })
+    }
+
+    /// Forget everything: the dictation this was tracking ended some other way.
+    pub fn reset(&mut self) {
+        *self = Self::default();
+    }
+
+    pub fn on_event(&mut self, action: HotkeyAction, at: Instant) -> Vec<Command> {
+        // An event stamped past the deadline means the hold armed first,
+        // however late both are read.
+        let mut out: Vec<Command> = self.on_deadline(at).into_iter().collect();
+        match action {
+            HotkeyAction::Press { alone } => self.press(alone, at, &mut out),
+            HotkeyAction::Release => self.release(at, &mut out),
+            HotkeyAction::Interrupt => self.interrupt(&mut out),
+            // Not a hold edge: a toggle binding, the CLI, or the priority
+            // lane. Whatever hold was in flight is void.
+            HotkeyAction::Toggle => {
+                self.reset();
+                out.push(Command::Toggle);
+            }
+            HotkeyAction::Start => {
+                self.reset();
+                out.push(Command::Start { pressed_at: at });
+            }
+            HotkeyAction::Stop => {
+                self.reset();
+                out.push(Command::Stop);
+            }
+            HotkeyAction::Cancel => {
+                self.reset();
+                out.push(Command::Cancel);
+            }
+        }
+        out
+    }
+
+    fn press(&mut self, alone: bool, at: Instant, out: &mut Vec<Command>) {
+        match self.phase {
+            Phase::Idle => {
+                let after_tap = self
+                    .last_tap
+                    .take()
+                    .is_some_and(|tap| at.duration_since(tap) <= DOUBLE_TAP_WINDOW);
+                if alone && !after_tap {
+                    self.phase = Phase::Arming { pressed_at: at };
+                } else {
+                    self.phase = Phase::Holding {
+                        pressed_at: at,
+                        after_tap,
+                    };
+                    out.push(Command::Start { pressed_at: at });
+                }
+            }
+            Phase::Locked { .. } => self.phase = Phase::Locked { pressing: true },
+            // A press with no release before it: the release was lost.
+            Phase::Arming { .. } | Phase::Holding { .. } => {}
+        }
+    }
+
+    fn release(&mut self, at: Instant, out: &mut Vec<Command>) {
+        match self.phase {
+            Phase::Arming { pressed_at } => {
+                self.phase = Phase::Idle;
+                self.last_tap = Some(pressed_at);
+            }
+            Phase::Holding {
+                pressed_at,
+                after_tap,
+            } => {
+                let tapped = at.duration_since(pressed_at) < TAP_MAX;
+                if tapped && after_tap {
+                    self.phase = Phase::Locked { pressing: false };
+                } else if tapped {
+                    // Too short to hold speech; it may open a double tap.
+                    self.phase = Phase::Idle;
+                    self.last_tap = Some(pressed_at);
+                    out.push(Command::Discard);
+                } else {
+                    self.phase = Phase::Idle;
+                    out.push(Command::Stop);
+                }
+            }
+            Phase::Locked { pressing: true } => {
+                self.phase = Phase::Idle;
+                out.push(Command::Stop);
+            }
+            Phase::Locked { pressing: false } | Phase::Idle => {}
+        }
+    }
+
+    fn interrupt(&mut self, out: &mut Vec<Command>) {
+        match self.phase {
+            Phase::Arming { .. } => self.reset(),
+            Phase::Holding { .. } => {
+                self.reset();
+                out.push(Command::Discard);
+            }
+            // A shortcut typed while dictating hands-free is not the stop tap.
+            Phase::Locked { .. } => self.phase = Phase::Locked { pressing: false },
+            Phase::Idle => {}
+        }
+    }
+}
+
+/// The key names the settings recorder accepts, read out of the frontend so
+/// each backend's table can be held to them.
+#[cfg(test)]
+pub(crate) fn recorder_key_names() -> Vec<&'static str> {
+    let source = include_str!("../../src/features/settings/components/hotkey-utils.ts");
+    let (_, list) = source
+        .split_once("const SUPPORTED_KEYS = new Set([")
+        .expect("SUPPORTED_KEYS is gone from hotkey-utils.ts");
+    let (list, _) = list.split_once("]);").expect("SUPPORTED_KEYS never closes");
+    let names: Vec<_> = list
+        .lines()
+        .map(|line| line.trim().trim_end_matches(',').trim_matches('\''))
+        .filter(|name| !name.is_empty())
+        .collect();
+    assert!(names.len() > 100, "parsed only {} names", names.len());
+    names
 }
 
 // ─── The platform contract ───────────────────────────────────────────────────
@@ -485,12 +737,190 @@ mod tests {
         sink.emit(HotkeyAction::Start);
         sink.emit(HotkeyAction::Toggle);
         sink.emit(HotkeyAction::Stop);
-        assert_eq!(intents.rx.try_recv().ok(), Some(HotkeyAction::Stop));
-        assert!(intents.rx.try_recv().is_err());
+        assert_eq!(intents.try_action(), Some(HotkeyAction::Stop));
+        assert!(intents.try_action().is_none());
 
         sink.set_paused(false);
         sink.emit(HotkeyAction::Start);
-        assert_eq!(intents.rx.try_recv().ok(), Some(HotkeyAction::Start));
+        assert_eq!(intents.try_action(), Some(HotkeyAction::Start));
+    }
+
+    // ── Hold gestures ───────────────────────────────────────────────────────
+
+    const ALONE: HotkeyAction = HotkeyAction::Press { alone: true };
+    const COMBO: HotkeyAction = HotkeyAction::Press { alone: false };
+
+    /// Feeds a gesture events at millisecond offsets from one fixed origin.
+    struct Timeline {
+        gesture: HoldGesture,
+        origin: Instant,
+    }
+
+    impl Timeline {
+        fn new() -> Self {
+            Self {
+                gesture: HoldGesture::default(),
+                origin: Instant::now(),
+            }
+        }
+
+        fn at(&self, ms: u64) -> Instant {
+            self.origin + Duration::from_millis(ms)
+        }
+
+        fn feed(&mut self, ms: u64, action: HotkeyAction) -> Vec<Command> {
+            self.gesture.on_event(action, self.at(ms))
+        }
+
+        fn started(&self, ms: u64) -> Command {
+            Command::Start {
+                pressed_at: self.at(ms),
+            }
+        }
+    }
+
+    /// The case the arm delay exists for: Ctrl+Shift+Space typed with a
+    /// Ctrl+Shift binding must not flash a dictation.
+    #[test]
+    fn a_shortcut_on_a_modifier_binding_starts_nothing() {
+        let mut t = Timeline::new();
+        assert!(t.feed(0, ALONE).is_empty());
+        assert!(t.feed(80, HotkeyAction::Interrupt).is_empty());
+        assert_eq!(t.gesture.deadline(), None);
+        assert!(t.feed(150, HotkeyAction::Release).is_empty());
+    }
+
+    #[test]
+    fn a_modifier_held_alone_starts_after_the_delay_and_stops_on_release() {
+        let mut t = Timeline::new();
+        assert!(t.feed(0, ALONE).is_empty());
+        assert_eq!(t.gesture.deadline(), Some(t.at(200)));
+        assert_eq!(t.gesture.on_deadline(t.at(199)), None);
+        assert_eq!(t.gesture.on_deadline(t.at(200)), Some(t.started(0)));
+        assert_eq!(t.feed(900, HotkeyAction::Release), [Command::Stop]);
+    }
+
+    /// The consumer can be seconds behind. The stamps decide, not the moment
+    /// the events are read.
+    #[test]
+    fn events_read_late_are_judged_by_their_own_time() {
+        let mut t = Timeline::new();
+        t.feed(0, ALONE);
+        // Never polled in between: the release alone shows the hold armed.
+        assert_eq!(
+            t.feed(900, HotkeyAction::Release),
+            [t.started(0), Command::Stop]
+        );
+
+        t.feed(2000, ALONE);
+        assert_eq!(
+            t.feed(2600, HotkeyAction::Interrupt),
+            [t.started(2000), Command::Discard]
+        );
+    }
+
+    #[test]
+    fn a_key_joining_a_started_hold_cancels_it() {
+        let mut t = Timeline::new();
+        t.feed(0, ALONE);
+        t.gesture.on_deadline(t.at(200));
+        assert_eq!(t.feed(700, HotkeyAction::Interrupt), [Command::Discard]);
+        // The platform sends no release for an interrupted hold; a stray one
+        // must not stop anything.
+        assert!(t.feed(800, HotkeyAction::Release).is_empty());
+    }
+
+    #[test]
+    fn a_combo_starts_at_once_and_stops_on_release() {
+        let mut t = Timeline::new();
+        assert_eq!(t.feed(0, COMBO), [t.started(0)]);
+        assert_eq!(t.feed(600, HotkeyAction::Release), [Command::Stop]);
+    }
+
+    #[test]
+    fn a_double_tap_locks_and_a_third_tap_stops() {
+        for press in [ALONE, COMBO] {
+            let mut t = Timeline::new();
+            t.feed(0, press);
+            t.feed(90, HotkeyAction::Release);
+            assert_eq!(t.feed(250, press), [t.started(250)], "{press:?}");
+            assert!(t.feed(330, HotkeyAction::Release).is_empty(), "{press:?}");
+            assert!(t.gesture.is_locked());
+
+            assert!(t.feed(5000, press).is_empty(), "{press:?}");
+            assert_eq!(t.feed(5080, HotkeyAction::Release), [Command::Stop]);
+            assert!(!t.gesture.is_locked());
+        }
+    }
+
+    /// A tap of a combo already started a dictation; too short to hold speech,
+    /// it is discarded rather than transcribed.
+    #[test]
+    fn a_lone_tap_of_a_combo_is_cancelled() {
+        let mut t = Timeline::new();
+        assert_eq!(t.feed(0, COMBO), [t.started(0)]);
+        assert_eq!(t.feed(120, HotkeyAction::Release), [Command::Discard]);
+    }
+
+    /// Let go too early, then press again and hold: that is a hold, and its
+    /// release has to stop it.
+    #[test]
+    fn a_tap_then_a_long_hold_is_not_a_lock() {
+        let mut t = Timeline::new();
+        t.feed(0, ALONE);
+        t.feed(90, HotkeyAction::Release);
+        assert_eq!(t.feed(300, ALONE), [t.started(300)]);
+        assert_eq!(t.feed(2000, HotkeyAction::Release), [Command::Stop]);
+        assert!(!t.gesture.is_locked());
+    }
+
+    #[test]
+    fn two_taps_too_far_apart_do_not_lock() {
+        let mut t = Timeline::new();
+        t.feed(0, ALONE);
+        t.feed(90, HotkeyAction::Release);
+        assert!(t.feed(700, ALONE).is_empty(), "arms again instead");
+        assert_eq!(t.gesture.deadline(), Some(t.at(900)));
+    }
+
+    /// Ctrl+Super+Left while dictating hands-free on a Ctrl+Super binding is a
+    /// shortcut, not the stop tap.
+    #[test]
+    fn a_shortcut_while_locked_does_not_stop() {
+        let mut t = Timeline::new();
+        t.feed(0, ALONE);
+        t.feed(90, HotkeyAction::Release);
+        t.feed(250, ALONE);
+        t.feed(330, HotkeyAction::Release);
+
+        assert!(t.feed(4000, ALONE).is_empty());
+        assert!(t.feed(4050, HotkeyAction::Interrupt).is_empty());
+        assert!(t.feed(4200, HotkeyAction::Release).is_empty());
+        assert!(t.gesture.is_locked());
+    }
+
+    #[test]
+    fn a_command_from_elsewhere_passes_through_and_voids_the_hold() {
+        let mut t = Timeline::new();
+        t.feed(0, ALONE);
+        assert_eq!(t.feed(50, HotkeyAction::Toggle), [Command::Toggle]);
+        assert_eq!(t.gesture.deadline(), None);
+
+        assert_eq!(t.feed(100, HotkeyAction::Start), [t.started(100)]);
+        assert_eq!(t.feed(200, HotkeyAction::Stop), [Command::Stop]);
+        assert_eq!(t.feed(300, HotkeyAction::Cancel), [Command::Cancel]);
+    }
+
+    /// A lost interrupt would leave a hold with no release to end it.
+    #[tokio::test]
+    async fn hold_edges_that_end_a_dictation_survive_a_full_queue() {
+        let (sink, mut intents) = saturated();
+        sink.emit(HotkeyAction::Release);
+        assert_eq!(intents.recv_action().await, Some(HotkeyAction::Stop));
+
+        let (sink, mut intents) = saturated();
+        sink.emit(HotkeyAction::Interrupt);
+        assert_eq!(intents.recv_action().await, Some(HotkeyAction::Cancel));
     }
 
     /// Fill the channel without consuming anything, leaving the sink in the
@@ -531,10 +961,13 @@ mod tests {
         sink.emit(HotkeyAction::Start);
         // Nothing was promoted, so the queue still holds only what fit.
         for _ in 0..INTENT_CAPACITY {
-            assert!(matches!(intents.recv().await, Some(HotkeyAction::Toggle)));
+            assert!(matches!(
+                intents.recv_action().await,
+                Some(HotkeyAction::Toggle)
+            ));
         }
         assert!(
-            intents.rx.try_recv().is_err(),
+            intents.try_action().is_none(),
             "the Start was shed, not kept"
         );
     }
@@ -547,11 +980,11 @@ mod tests {
         sink.emit(HotkeyAction::Stop);
 
         assert!(
-            matches!(intents.recv().await, Some(HotkeyAction::Stop)),
+            matches!(intents.recv_action().await, Some(HotkeyAction::Stop)),
             "the stop must arrive before the backlog it was pressed after"
         );
         assert!(
-            intents.rx.try_recv().is_err(),
+            intents.try_action().is_none(),
             "intents older than the stop must not replay and restart it"
         );
     }
@@ -561,13 +994,19 @@ mod tests {
         let (sink, mut intents) = saturated();
         sink.emit(HotkeyAction::Stop);
         sink.emit(HotkeyAction::Cancel);
-        assert!(matches!(intents.recv().await, Some(HotkeyAction::Cancel)));
+        assert!(matches!(
+            intents.recv_action().await,
+            Some(HotkeyAction::Cancel)
+        ));
 
         // Order of arrival must not change the answer.
         let (sink, mut intents) = saturated();
         sink.emit(HotkeyAction::Cancel);
         sink.emit(HotkeyAction::Stop);
-        assert!(matches!(intents.recv().await, Some(HotkeyAction::Cancel)));
+        assert!(matches!(
+            intents.recv_action().await,
+            Some(HotkeyAction::Cancel)
+        ));
     }
 
     #[tokio::test]
@@ -576,9 +1015,18 @@ mod tests {
         sink.emit(HotkeyAction::Start);
         sink.emit(HotkeyAction::Toggle);
         sink.emit(HotkeyAction::Stop);
-        assert!(matches!(intents.recv().await, Some(HotkeyAction::Start)));
-        assert!(matches!(intents.recv().await, Some(HotkeyAction::Toggle)));
-        assert!(matches!(intents.recv().await, Some(HotkeyAction::Stop)));
+        assert!(matches!(
+            intents.recv_action().await,
+            Some(HotkeyAction::Start)
+        ));
+        assert!(matches!(
+            intents.recv_action().await,
+            Some(HotkeyAction::Toggle)
+        ));
+        assert!(matches!(
+            intents.recv_action().await,
+            Some(HotkeyAction::Stop)
+        ));
     }
 
     #[tokio::test]
@@ -586,8 +1034,11 @@ mod tests {
         let (sink, mut intents) = intent_channel();
         sink.emit(HotkeyAction::Start);
         drop(sink);
-        assert!(matches!(intents.recv().await, Some(HotkeyAction::Start)));
-        assert!(intents.recv().await.is_none());
+        assert!(matches!(
+            intents.recv_action().await,
+            Some(HotkeyAction::Start)
+        ));
+        assert!(intents.recv_action().await.is_none());
     }
 
     // ── Controller ──────────────────────────────────────────────────────────

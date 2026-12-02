@@ -4,6 +4,9 @@ mod commands;
 mod dto;
 mod feedback;
 mod hotkey;
+// Only Linux asks; the parsing compiles everywhere so its tests run in CI.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+mod hotkey_clash;
 #[cfg(target_os = "linux")]
 mod hotkey_linux;
 // Compiled everywhere: the activation-mode state machine inside is portable,
@@ -513,6 +516,7 @@ pub fn run() {
             commands::grant_uinput_access,
             commands::hold_to_talk_available,
             commands::pause_hotkeys,
+            commands::hotkey_clashes,
             commands::uinput_rule_installed,
             commands::remove_uinput_rule,
             commands::active_model_download,
@@ -569,7 +573,7 @@ fn hotkey_settings() -> lune_core::config::UserSettings {
 /// global-shortcut plugin takes over with toggle-only semantics.
 fn spawn_hotkeys(app: &tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     let settings = hotkey_settings();
-    let (sink, mut intents) = hotkey::intent_channel();
+    let (sink, intents) = hotkey::intent_channel();
 
     tracing::info!(
         toggle = ?settings.hotkey.toggle_dictation,
@@ -615,41 +619,80 @@ fn spawn_hotkeys(app: &tauri::App) -> Result<(), Box<dyn std::error::Error>> {
 
     let rt = app.state::<runtime::AppRuntime>().inner().clone();
     tauri::async_runtime::spawn(async move {
-        while let Some(action) = intents.recv().await {
-            dispatch_hotkey(&rt, action).await;
-        }
+        run_hotkey_intents(rt, intents).await;
         tracing::error!("hotkey channel closed — the listener has exited, hotkeys are dead");
     });
 
     Ok(())
 }
 
-/// Apply one hotkey intent to the runtime. Serial by construction: the caller
-/// awaits each action before reading the next.
-async fn dispatch_hotkey(rt: &runtime::AppRuntime, action: hotkey::HotkeyAction) {
-    match action {
-        hotkey::HotkeyAction::Toggle => {
+/// Turn listener intents into runtime commands until the listener is gone.
+///
+/// Intents are read ahead of the arm deadline (`biased`): one already queued
+/// may be the key that makes a pending hold a shortcut.
+async fn run_hotkey_intents(rt: runtime::AppRuntime, mut intents: hotkey::HotkeyIntents) {
+    let mut gesture = hotkey::HoldGesture::default();
+    loop {
+        let deadline = gesture.deadline();
+        let armed = async {
+            match deadline {
+                Some(at) => tokio::time::sleep_until(at.into()).await,
+                None => std::future::pending().await,
+            }
+        };
+        let commands = tokio::select! {
+            biased;
+            intent = intents.recv() => {
+                let Some(intent) = intent else { return };
+                // A hands-free dictation the pill or a timeout already ended
+                // leaves nothing for the next press to stop.
+                if gesture.is_locked() && !rt.is_active().await {
+                    gesture.reset();
+                }
+                gesture.on_event(intent.action, intent.at)
+            }
+            () = armed => gesture
+                .on_deadline(std::time::Instant::now())
+                .into_iter()
+                .collect(),
+        };
+        for command in commands {
+            dispatch_hotkey(&rt, command).await;
+        }
+    }
+}
+
+/// Apply one hotkey command to the runtime. Serial by construction: the caller
+/// awaits each command before reading the next.
+async fn dispatch_hotkey(rt: &runtime::AppRuntime, command: hotkey::Command) {
+    match command {
+        hotkey::Command::Toggle => {
             tracing::info!(action = "toggle", "hotkey pressed");
             let _ = rt.toggle_dictation().await;
         }
-        hotkey::HotkeyAction::Start => {
+        hotkey::Command::Start { pressed_at } => {
             tracing::info!(action = "start", "hotkey pressed");
             // The runtime surfaces this to the UI itself; log it here so the
             // unsanitized cause is in the trace too.
-            if let Err(e) = rt.start_dictation().await {
+            if let Err(e) = rt.start_dictation_from(Some(pressed_at)).await {
                 tracing::warn!(error = %e, "hotkey start failed");
             }
         }
-        hotkey::HotkeyAction::Stop => {
+        hotkey::Command::Stop => {
             tracing::info!(action = "stop", "hotkey pressed");
             let _ = rt.stop_and_wait_dictation().await;
         }
         // Harmless when idle, but logging every idle Escape is noise.
-        hotkey::HotkeyAction::Cancel if rt.is_active().await => {
+        hotkey::Command::Cancel if rt.is_active().await => {
             tracing::info!(action = "cancel", "hotkey pressed");
             let _ = rt.cancel_dictation().await;
         }
-        hotkey::HotkeyAction::Cancel => {}
+        hotkey::Command::Cancel => {}
+        hotkey::Command::Discard if rt.is_active().await => {
+            tracing::info!(action = "discard", "hotkey hold dropped");
+            let _ = rt.discard_dictation().await;
+        }
+        hotkey::Command::Discard => {}
     }
 }
 

@@ -45,6 +45,22 @@ struct Binding {
     mods: Vec<Modifier>,
 }
 
+impl Binding {
+    /// A binding made only of modifiers, like `RightAlt` or `Ctrl+LeftSuper`.
+    fn is_modifier_only(&self) -> bool {
+        is_modifier_key(self.trigger)
+    }
+
+    /// Whether `code` is one of the keys this binding is made of.
+    fn names(&self, code: KeyCode) -> bool {
+        code == self.trigger
+            || self.mods.iter().any(|m| {
+                let (l, r) = modifier_keycodes(*m);
+                code == l || code == r
+            })
+    }
+}
+
 impl HotkeySnapshot {
     fn from_config(config: &HotkeyConfig, mode: ActivationMode) -> Option<Self> {
         let main_trigger = key_name_to_code(&config.toggle_dictation.key)?;
@@ -663,7 +679,12 @@ struct HotkeyState {
     pressed: AttributeSet<KeyCode>,
     main: Binding,
     cancel: Binding,
+    /// The binding is down and counts: a hold in Hold mode, a clean press
+    /// awaiting its release for a modifier-only binding in Toggle mode.
     hold_active: bool,
+    /// Another key joined a modifier-only binding. It stays out of play
+    /// until every one of its keys is released.
+    spoiled: bool,
 }
 
 impl HotkeyState {
@@ -673,38 +694,90 @@ impl HotkeyState {
             main,
             cancel,
             hold_active: false,
+            spoiled: false,
         }
     }
 
     /// Swap key/modifier targets in place, preserving the physical
     /// pressed-key set. `hold_active` resets — a hold in progress under the
-    /// old combo must not emit a Stop for the new one.
+    /// old combo must not emit a release for the new one.
     fn retarget(&mut self, main: Binding, cancel: Binding) {
         self.main = main;
         self.cancel = cancel;
         self.hold_active = false;
+        self.spoiled = false;
     }
 
     /// Replace the tracked pressed-key set with the kernel's ground truth.
     ///
-    /// Returns `Stop` when a hold's keys are no longer held: without it a lost
-    /// release keeps the microphone open on a session the user believes they
-    /// ended. A stale key is equally damaging when idle — `extra_mods` counts
-    /// it as an unwanted modifier, so the hotkey stops matching entirely.
+    /// Returns the end of a hold whose keys are no longer held: without it a
+    /// lost release keeps the microphone open on a session the user believes
+    /// they ended. A stale key is equally damaging when idle — `extra_mods`
+    /// counts it as an unwanted modifier, so the hotkey stops matching
+    /// entirely.
     fn sync_pressed(
         &mut self,
         physical: &AttributeSet<KeyCode>,
         mode: ActivationMode,
     ) -> Option<HotkeyAction> {
         self.pressed = physical.clone();
-        if mode != ActivationMode::Hold {
-            return None;
-        }
+        let edge = if self.main.is_modifier_only() {
+            self.alone_edge(mode)
+        } else if mode == ActivationMode::Hold {
+            self.combo_hold_edge()
+        } else {
+            None
+        };
+        // A sweep repairs a lost release. It never begins anything.
+        edge.filter(|action| matches!(action, HotkeyAction::Release | HotkeyAction::Interrupt))
+    }
+
+    /// Hold mode for a key combo: down while the trigger and exactly its
+    /// modifiers are.
+    fn combo_hold_edge(&mut self) -> Option<HotkeyAction> {
         let was_hold = self.hold_active;
         self.hold_active = self.pressed.contains(self.main.trigger)
             && self.mods_down(&self.main.mods)
             && !self.extra_mods(&self.main.mods);
-        (was_hold && !self.hold_active).then_some(HotkeyAction::Stop)
+        match (was_hold, self.hold_active) {
+            (false, true) => Some(HotkeyAction::Press { alone: false }),
+            (true, false) => Some(HotkeyAction::Release),
+            _ => None,
+        }
+    }
+
+    /// A modifier-only binding counts only while its keys are the only ones
+    /// down. Any other key makes the press a shortcut, for as long as one of
+    /// the binding's keys stays held.
+    fn alone_edge(&mut self, mode: ActivationMode) -> Option<HotkeyAction> {
+        let mut any_binding_key = false;
+        let mut foreign = false;
+        for code in self.pressed.iter() {
+            if self.main.names(code) {
+                any_binding_key = true;
+            } else if !is_mouse_button(code) {
+                foreign = true;
+            }
+        }
+        if !any_binding_key {
+            self.spoiled = false;
+        } else if foreign {
+            self.spoiled = true;
+        }
+
+        let was_active = self.hold_active;
+        self.hold_active = !self.spoiled
+            && self.pressed.contains(self.main.trigger)
+            && self.mods_down(&self.main.mods);
+        let hold = mode == ActivationMode::Hold;
+        match (was_active, self.hold_active) {
+            (false, true) => hold.then_some(HotkeyAction::Press { alone: true }),
+            (true, false) if self.spoiled => hold.then_some(HotkeyAction::Interrupt),
+            // Toggle fires on the release, once the press is known to be clean.
+            (true, false) if hold => Some(HotkeyAction::Release),
+            (true, false) => Some(HotkeyAction::Toggle),
+            _ => None,
+        }
     }
 
     fn handle(
@@ -714,7 +787,6 @@ impl HotkeyState {
         mode: ActivationMode,
     ) -> Option<HotkeyAction> {
         let was_trigger = self.pressed.contains(self.main.trigger);
-        let was_hold = self.hold_active;
 
         if pressed {
             self.pressed.insert(code);
@@ -733,30 +805,23 @@ impl HotkeyState {
             && self.mods_down(&self.cancel.mods)
             && !self.extra_mods(&self.cancel.mods)
         {
+            // The cancel key is "another key" to a modifier-only binding held
+            // under it; without this its release would re-arm or toggle.
+            if self.main.is_modifier_only() {
+                let _ = self.alone_edge(mode);
+            }
             return Some(HotkeyAction::Cancel);
         }
 
-        // Main
+        if self.main.is_modifier_only() {
+            return self.alone_edge(mode);
+        }
+        if mode == ActivationMode::Hold {
+            return self.combo_hold_edge();
+        }
         let trigger = self.pressed.contains(self.main.trigger);
         let exact = self.mods_down(&self.main.mods) && !self.extra_mods(&self.main.mods);
-
-        match mode {
-            ActivationMode::Hold => {
-                self.hold_active = trigger && exact;
-                if !was_hold && self.hold_active {
-                    return Some(HotkeyAction::Start);
-                }
-                if was_hold && !self.hold_active {
-                    return Some(HotkeyAction::Stop);
-                }
-            }
-            _ => {
-                if !was_trigger && trigger && exact {
-                    return Some(HotkeyAction::Toggle);
-                }
-            }
-        }
-        None
+        (!was_trigger && trigger && exact).then_some(HotkeyAction::Toggle)
     }
 
     fn mods_down(&self, mods: &[Modifier]) -> bool {
@@ -797,6 +862,26 @@ fn modifier_keycodes(m: Modifier) -> (KeyCode, KeyCode) {
     }
 }
 
+fn is_modifier_key(code: KeyCode) -> bool {
+    matches!(
+        code,
+        KeyCode::KEY_LEFTCTRL
+            | KeyCode::KEY_RIGHTCTRL
+            | KeyCode::KEY_LEFTSHIFT
+            | KeyCode::KEY_RIGHTSHIFT
+            | KeyCode::KEY_LEFTALT
+            | KeyCode::KEY_RIGHTALT
+            | KeyCode::KEY_LEFTMETA
+            | KeyCode::KEY_RIGHTMETA
+    )
+}
+
+/// A click is not part of a shortcut. Only mice with side buttons are read at
+/// all, so counting one would make a hotkey behave differently per mouse.
+fn is_mouse_button(code: KeyCode) -> bool {
+    (KeyCode::BTN_LEFT.code()..=KeyCode::BTN_TASK.code()).contains(&code.code())
+}
+
 fn key_name_to_code(name: &str) -> Option<KeyCode> {
     Some(match name.to_ascii_lowercase().as_str() {
         "space" => KeyCode::KEY_SPACE,
@@ -815,20 +900,20 @@ fn key_name_to_code(name: &str) -> Option<KeyCode> {
         "left" => KeyCode::KEY_LEFT,
         "right" => KeyCode::KEY_RIGHT,
         "capslock" => KeyCode::KEY_CAPSLOCK,
+        "numlock" => KeyCode::KEY_NUMLOCK,
+        "scrolllock" => KeyCode::KEY_SCROLLLOCK,
+        // The PC context-menu key.
+        "menu" | "compose" => KeyCode::KEY_COMPOSE,
         "pause" => KeyCode::KEY_PAUSE,
         "printscreen" | "sysrq" => KeyCode::KEY_SYSRQ,
-        "f1" => KeyCode::KEY_F1,
-        "f2" => KeyCode::KEY_F2,
-        "f3" => KeyCode::KEY_F3,
-        "f4" => KeyCode::KEY_F4,
-        "f5" => KeyCode::KEY_F5,
-        "f6" => KeyCode::KEY_F6,
-        "f7" => KeyCode::KEY_F7,
-        "f8" => KeyCode::KEY_F8,
-        "f9" => KeyCode::KEY_F9,
-        "f10" => KeyCode::KEY_F10,
-        "f11" => KeyCode::KEY_F11,
-        "f12" => KeyCode::KEY_F12,
+        "leftctrl" => KeyCode::KEY_LEFTCTRL,
+        "rightctrl" => KeyCode::KEY_RIGHTCTRL,
+        "leftshift" => KeyCode::KEY_LEFTSHIFT,
+        "rightshift" => KeyCode::KEY_RIGHTSHIFT,
+        "leftalt" => KeyCode::KEY_LEFTALT,
+        "rightalt" => KeyCode::KEY_RIGHTALT,
+        "leftsuper" => KeyCode::KEY_LEFTMETA,
+        "rightsuper" => KeyCode::KEY_RIGHTMETA,
         "a" => KeyCode::KEY_A,
         "b" => KeyCode::KEY_B,
         "c" => KeyCode::KEY_C,
@@ -867,8 +952,8 @@ fn key_name_to_code(name: &str) -> Option<KeyCode> {
         "9" => KeyCode::KEY_9,
         "minus" => KeyCode::KEY_MINUS,
         "equal" | "equals" => KeyCode::KEY_EQUAL,
-        "leftbrace" => KeyCode::KEY_LEFTBRACE,
-        "rightbrace" => KeyCode::KEY_RIGHTBRACE,
+        "leftbrace" | "bracketleft" => KeyCode::KEY_LEFTBRACE,
+        "rightbrace" | "bracketright" => KeyCode::KEY_RIGHTBRACE,
         "backslash" => KeyCode::KEY_BACKSLASH,
         "semicolon" => KeyCode::KEY_SEMICOLON,
         "apostrophe" | "quote" => KeyCode::KEY_APOSTROPHE,
@@ -878,8 +963,18 @@ fn key_name_to_code(name: &str) -> Option<KeyCode> {
         "slash" => KeyCode::KEY_SLASH,
         "mouse4" => KeyCode::BTN_SIDE,
         "mouse5" => KeyCode::BTN_EXTRA,
-        _ => return None,
+        other => return function_key(other.strip_prefix('f')?.parse().ok()?),
     })
+}
+
+/// `F1`..`F24`. The kernel numbers them in three separate runs.
+fn function_key(n: u16) -> Option<KeyCode> {
+    Some(KeyCode(match n {
+        1..=10 => KeyCode::KEY_F1.code() + (n - 1),
+        11..=12 => KeyCode::KEY_F11.code() + (n - 11),
+        13..=24 => KeyCode::KEY_F13.code() + (n - 13),
+        _ => return None,
+    }))
 }
 
 #[cfg(test)]
@@ -937,7 +1032,7 @@ mod tests {
         // With Ctrl released, the new trigger works.
         assert!(matches!(
             s.handle(KeyCode::KEY_F9, true, m),
-            Some(HotkeyAction::Start)
+            Some(HotkeyAction::Press { alone: false })
         ));
     }
 
@@ -948,12 +1043,12 @@ mod tests {
         assert!(s.handle(KeyCode::KEY_LEFTCTRL, true, m).is_none());
         assert!(matches!(
             s.handle(KeyCode::KEY_SPACE, true, m),
-            Some(HotkeyAction::Start)
+            Some(HotkeyAction::Press { alone: false })
         ));
         // Releasing the trigger stops, regardless of release order.
         assert!(matches!(
             s.handle(KeyCode::KEY_SPACE, false, m),
-            Some(HotkeyAction::Stop)
+            Some(HotkeyAction::Release)
         ));
         assert!(s.handle(KeyCode::KEY_LEFTCTRL, false, m).is_none());
     }
@@ -965,11 +1060,11 @@ mod tests {
         s.handle(KeyCode::KEY_LEFTCTRL, true, m);
         assert!(matches!(
             s.handle(KeyCode::KEY_SPACE, true, m),
-            Some(HotkeyAction::Start)
+            Some(HotkeyAction::Press { alone: false })
         ));
         assert!(matches!(
             s.handle(KeyCode::KEY_LEFTCTRL, false, m),
-            Some(HotkeyAction::Stop)
+            Some(HotkeyAction::Release)
         ));
     }
 
@@ -1036,7 +1131,7 @@ mod tests {
         assert!(handle_event(key(space, 2), &mut s, m).is_none());
         assert!(matches!(
             handle_event(key(ctrl, 1), &mut s, m),
-            Some(HotkeyAction::Start)
+            Some(HotkeyAction::Press { alone: false })
         ));
         for _ in 0..5 {
             assert!(handle_event(key(space, 2), &mut s, m).is_none());
@@ -1044,7 +1139,7 @@ mod tests {
         }
         assert!(matches!(
             handle_event(key(space, 0), &mut s, m),
-            Some(HotkeyAction::Stop)
+            Some(HotkeyAction::Release)
         ));
         assert!(handle_event(key(ctrl, 0), &mut s, m).is_none());
     }
@@ -1058,12 +1153,185 @@ mod tests {
         let mut s = HotkeyState::new(bind(KeyCode::BTN_SIDE, &[]), bind(KeyCode::KEY_ESC, &[]));
         assert!(matches!(
             handle_event(key(KeyCode::BTN_SIDE, 1), &mut s, m),
-            Some(HotkeyAction::Start)
+            Some(HotkeyAction::Press { alone: false })
         ));
         assert!(matches!(
             handle_event(key(KeyCode::BTN_SIDE, 0), &mut s, m),
-            Some(HotkeyAction::Stop)
+            Some(HotkeyAction::Release)
         ));
+    }
+
+    #[test]
+    fn function_and_sided_modifier_names_resolve() {
+        assert_eq!(key_name_to_code("F1"), Some(KeyCode::KEY_F1));
+        assert_eq!(key_name_to_code("f10"), Some(KeyCode::KEY_F10));
+        assert_eq!(key_name_to_code("f12"), Some(KeyCode::KEY_F12));
+        assert_eq!(key_name_to_code("F13"), Some(KeyCode::KEY_F13));
+        assert_eq!(key_name_to_code("f24"), Some(KeyCode::KEY_F24));
+        assert_eq!(key_name_to_code("f25"), None);
+        assert_eq!(key_name_to_code("f0"), None);
+        assert_eq!(key_name_to_code("ff"), None);
+        assert_eq!(key_name_to_code("RightAlt"), Some(KeyCode::KEY_RIGHTALT));
+        assert_eq!(key_name_to_code("LeftSuper"), Some(KeyCode::KEY_LEFTMETA));
+    }
+
+    fn right_alt_state() -> HotkeyState {
+        HotkeyState::new(
+            bind(KeyCode::KEY_RIGHTALT, &[]),
+            bind(KeyCode::KEY_ESC, &[]),
+        )
+    }
+
+    const ALONE: Option<HotkeyAction> = Some(HotkeyAction::Press { alone: true });
+
+    #[test]
+    fn a_modifier_held_alone_is_a_hold() {
+        let m = ActivationMode::Hold;
+        let mut s = right_alt_state();
+        assert_eq!(s.handle(KeyCode::KEY_RIGHTALT, true, m), ALONE);
+        assert_eq!(
+            s.handle(KeyCode::KEY_RIGHTALT, false, m),
+            Some(HotkeyAction::Release)
+        );
+    }
+
+    /// Clicking into a field mid-dictation is not a shortcut, and only some
+    /// mice are watched at all, so a click must not decide anything.
+    #[test]
+    fn a_mouse_click_does_not_interrupt_a_modifier_hold() {
+        let m = ActivationMode::Hold;
+        let mut s = right_alt_state();
+        assert_eq!(s.handle(KeyCode::KEY_RIGHTALT, true, m), ALONE);
+        assert_eq!(s.handle(KeyCode::BTN_LEFT, true, m), None);
+        assert_eq!(s.handle(KeyCode::BTN_LEFT, false, m), None);
+        assert_eq!(s.handle(KeyCode::BTN_SIDE, true, m), None);
+        assert_eq!(s.handle(KeyCode::BTN_SIDE, false, m), None);
+        assert_eq!(
+            s.handle(KeyCode::KEY_RIGHTALT, false, m),
+            Some(HotkeyAction::Release)
+        );
+    }
+
+    /// A key the recorder accepts and this table lacks saves as an error.
+    #[test]
+    fn every_key_the_recorder_accepts_resolves() {
+        for name in crate::hotkey::recorder_key_names() {
+            assert!(key_name_to_code(name).is_some(), "{name}");
+        }
+    }
+
+    /// AltGr+E types a character. The binding must report that as a shortcut
+    /// and stay out of play until the modifier itself is let go.
+    #[test]
+    fn another_key_turns_a_modifier_hold_into_a_shortcut() {
+        let m = ActivationMode::Hold;
+        let mut s = right_alt_state();
+        assert_eq!(s.handle(KeyCode::KEY_RIGHTALT, true, m), ALONE);
+        assert_eq!(
+            s.handle(KeyCode::KEY_E, true, m),
+            Some(HotkeyAction::Interrupt)
+        );
+        assert_eq!(s.handle(KeyCode::KEY_E, false, m), None, "no re-arm");
+        assert_eq!(s.handle(KeyCode::KEY_RIGHTALT, false, m), None);
+        // Released in full, the next press counts again.
+        assert_eq!(s.handle(KeyCode::KEY_RIGHTALT, true, m), ALONE);
+    }
+
+    #[test]
+    fn a_modifier_pressed_while_another_key_is_down_does_nothing() {
+        let m = ActivationMode::Hold;
+        let mut s = right_alt_state();
+        s.handle(KeyCode::KEY_A, true, m);
+        assert_eq!(s.handle(KeyCode::KEY_RIGHTALT, true, m), None);
+        assert_eq!(s.handle(KeyCode::KEY_A, false, m), None);
+        assert_eq!(s.handle(KeyCode::KEY_RIGHTALT, false, m), None);
+    }
+
+    /// The user's case: a Ctrl+Shift binding, and Ctrl+Shift+Space bound
+    /// elsewhere on the desktop.
+    #[test]
+    fn a_modifier_chord_counts_once_complete_and_yields_to_a_shortcut() {
+        let m = ActivationMode::Hold;
+        let mut s = HotkeyState::new(
+            bind(KeyCode::KEY_LEFTSHIFT, &[Modifier::Ctrl]),
+            bind(KeyCode::KEY_ESC, &[]),
+        );
+        assert_eq!(s.handle(KeyCode::KEY_LEFTCTRL, true, m), None);
+        assert_eq!(s.handle(KeyCode::KEY_LEFTSHIFT, true, m), ALONE);
+        assert_eq!(
+            s.handle(KeyCode::KEY_SPACE, true, m),
+            Some(HotkeyAction::Interrupt)
+        );
+    }
+
+    /// The other side of the trigger is a different key, not part of the
+    /// binding.
+    #[test]
+    fn the_other_side_of_a_sided_modifier_does_not_trigger() {
+        let m = ActivationMode::Hold;
+        let mut s = right_alt_state();
+        assert_eq!(s.handle(KeyCode::KEY_LEFTALT, true, m), None);
+        assert_eq!(s.handle(KeyCode::KEY_RIGHTALT, true, m), None);
+    }
+
+    #[test]
+    fn toggle_mode_fires_a_modifier_binding_on_a_clean_release() {
+        let m = ActivationMode::Toggle;
+        let mut s = right_alt_state();
+        assert_eq!(s.handle(KeyCode::KEY_RIGHTALT, true, m), None);
+        assert_eq!(
+            s.handle(KeyCode::KEY_RIGHTALT, false, m),
+            Some(HotkeyAction::Toggle)
+        );
+
+        assert_eq!(s.handle(KeyCode::KEY_RIGHTALT, true, m), None);
+        assert_eq!(s.handle(KeyCode::KEY_E, true, m), None);
+        assert_eq!(s.handle(KeyCode::KEY_E, false, m), None);
+        assert_eq!(s.handle(KeyCode::KEY_RIGHTALT, false, m), None);
+    }
+
+    /// A cancel combo built on the binding's own modifier is still another
+    /// key: letting go afterwards must not toggle a dictation back on.
+    #[test]
+    fn a_cancel_combo_spoils_the_modifier_binding_under_it() {
+        let m = ActivationMode::Toggle;
+        let mut s = HotkeyState::new(
+            bind(KeyCode::KEY_RIGHTALT, &[]),
+            bind(KeyCode::KEY_X, &[Modifier::Alt]),
+        );
+        assert_eq!(s.handle(KeyCode::KEY_RIGHTALT, true, m), None);
+        assert_eq!(
+            s.handle(KeyCode::KEY_X, true, m),
+            Some(HotkeyAction::Cancel)
+        );
+        assert_eq!(s.handle(KeyCode::KEY_X, false, m), None);
+        assert_eq!(s.handle(KeyCode::KEY_RIGHTALT, false, m), None);
+    }
+
+    /// A sweep ends a modifier hold whose release went missing, and never
+    /// starts one or toggles.
+    #[test]
+    fn a_sweep_ends_a_modifier_hold_but_begins_nothing() {
+        let mut s = right_alt_state();
+        assert_eq!(
+            s.handle(KeyCode::KEY_RIGHTALT, true, ActivationMode::Hold),
+            ALONE
+        );
+        assert_eq!(
+            s.sync_pressed(&AttributeSet::new(), ActivationMode::Hold),
+            Some(HotkeyAction::Release)
+        );
+        assert_eq!(
+            s.sync_pressed(&codes(&[KeyCode::KEY_RIGHTALT]), ActivationMode::Hold),
+            None
+        );
+
+        let mut s = right_alt_state();
+        s.handle(KeyCode::KEY_RIGHTALT, true, ActivationMode::Toggle);
+        assert_eq!(
+            s.sync_pressed(&AttributeSet::new(), ActivationMode::Toggle),
+            None
+        );
     }
 
     fn codes(set: &[KeyCode]) -> AttributeSet<KeyCode> {
@@ -1106,11 +1374,11 @@ mod tests {
         s.handle(KeyCode::KEY_LEFTCTRL, true, m);
         assert!(matches!(
             s.handle(KeyCode::KEY_SPACE, true, m),
-            Some(HotkeyAction::Start)
+            Some(HotkeyAction::Press { alone: false })
         ));
         assert!(matches!(
             s.sync_pressed(&AttributeSet::new(), m),
-            Some(HotkeyAction::Stop)
+            Some(HotkeyAction::Release)
         ));
         // Idempotent: a second sweep must not re-emit.
         assert!(s.sync_pressed(&AttributeSet::new(), m).is_none());
@@ -1128,7 +1396,7 @@ mod tests {
         state.handle(KeyCode::KEY_LEFTCTRL, true, m);
         assert!(matches!(
             state.handle(KeyCode::KEY_SPACE, true, m),
-            Some(HotkeyAction::Start)
+            Some(HotkeyAction::Press { alone: false })
         ));
 
         // One watched keyboard, no probe handle for it.
@@ -1140,7 +1408,7 @@ mod tests {
 
         assert!(matches!(
             state.handle(KeyCode::KEY_SPACE, false, m),
-            Some(HotkeyAction::Stop)
+            Some(HotkeyAction::Release)
         ));
     }
 

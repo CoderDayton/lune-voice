@@ -12,6 +12,7 @@ import type {
   FormatTogglesDto,
   GpuBackendStatusDto,
   HistoryPageDto,
+  HotkeyClashesDto,
   MonitorInfoDto,
   PillSnapshotDto,
   SaveWorkspaceSettingsInput,
@@ -31,6 +32,7 @@ export type {
   GpuInstallProgressDto,
   HistoryItemDto,
   HistoryPageDto,
+  HotkeyClashesDto,
   MonitorInfoDto,
   PillAnchorDto,
   PillCornerDto,
@@ -157,6 +159,8 @@ export interface BackendClient {
    * recorded. A pause lapses after 15 s, so renew it while recording.
    */
   pauseHotkeys(paused: boolean): Promise<void>;
+  /** Desktop shortcuts that would run alongside `combo` as a hotkey. */
+  hotkeyClashes(combo: string): Promise<HotkeyClashesDto>;
   /** Input devices the machine reports, for the setup readiness check. */
   listAudioInputDevices(): Promise<string[]>;
   /**

@@ -22,7 +22,7 @@ msgstr "— इसे कभी भी सेटिंग्स › डिक्
 msgid "“{0}” will stop expanding. The template text is not recoverable."
 msgstr "“{0}” अब टेक्स्ट में नहीं बदलेगा। टेम्पलेट का टेक्स्ट वापस नहीं मिल सकेगा।"
 
-#: src/features/settings/components/hotkey-utils.ts:184
+#: src/features/settings/components/hotkey-utils.ts:268
 msgid "\"{triggerKey}\" isn't supported as a hotkey."
 msgstr "“{triggerKey}” हॉटकी के रूप में समर्थित नहीं है।"
 
@@ -83,9 +83,13 @@ msgstr "{mins, plural, one {# मिनट पहले} other {# मिनट �
 msgid "{page} / {totalPages}"
 msgstr "{page} / {totalPages}"
 
-#: src/features/settings/sections/dictation-section.tsx:64
+#: src/features/settings/sections/dictation-section.tsx:92
 msgid "{saved} (unavailable)"
 msgstr "{saved} (अनुपलब्ध)"
+
+#: src/features/settings/components/hotkey-utils.ts:259
+msgid "{shown} on its own is part of too many shortcuts. Use the right-hand key or add another modifier."
+msgstr "{shown} अकेले बहुत सारे शॉर्टकट का हिस्सा है। दाईं ओर की कुंजी इस्तेमाल करें या एक और मॉडिफ़ायर जोड़ें।"
 
 #: src/features/overview/overview-page.tsx:121
 msgid "{todayMinutes} min today"
@@ -159,8 +163,8 @@ msgstr "सक्रिय"
 msgid "Active style"
 msgstr "सक्रिय शैली"
 
-#: src/features/settings/sections/dictation-section.tsx:154
-#: src/features/settings/sections/dictation-section.tsx:160
+#: src/features/settings/sections/dictation-section.tsx:209
+#: src/features/settings/sections/dictation-section.tsx:215
 msgid "Adaptive gain control"
 msgstr "अनुकूली गेन नियंत्रण"
 
@@ -400,7 +404,7 @@ msgstr "अंतर्निहित"
 msgid "Cancel"
 msgstr "रद्द करें"
 
-#: src/features/settings/sections/dictation-section.tsx:86
+#: src/features/settings/sections/dictation-section.tsx:115
 msgid "Cancel current recording"
 msgstr "वर्तमान रिकॉर्डिंग रद्द करें"
 
@@ -430,7 +434,7 @@ msgstr "बड़े अक्षर"
 msgid "Capture by voice"
 msgstr "आवाज़ से रिकॉर्ड करें"
 
-#: src/features/settings/sections/dictation-section.tsx:135
+#: src/features/settings/sections/dictation-section.tsx:190
 msgid "Capture device and how recording detects when you speak."
 msgstr "कैप्चर डिवाइस और रिकॉर्डिंग यह कैसे पहचानती है कि आप कब बोल रहे हैं।"
 
@@ -536,7 +540,7 @@ msgstr "कोड और डेवलपर संवाद"
 msgid "Collapse sidebar"
 msgstr "साइडबार छोटा करें"
 
-#: src/features/settings/components/hotkey-utils.ts:173
+#: src/features/settings/components/hotkey-utils.ts:247
 msgid "Combo must include a non-modifier key."
 msgstr "संयोजन में कम से कम एक ऐसी कुंजी होनी चाहिए जो मॉडिफ़ायर न हो।"
 
@@ -656,7 +660,7 @@ msgstr "Ctrl+Space"
 msgid "Cue volume"
 msgstr "ध्वनि संकेत वॉल्यूम"
 
-#: src/features/settings/components/key-capture-input.tsx:172
+#: src/features/settings/components/key-capture-input.tsx:242
 msgid "Current binding: {value}. Click to change."
 msgstr "मौजूदा शॉर्टकट: {value}। बदलने के लिए क्लिक करें।"
 
@@ -773,7 +777,7 @@ msgstr "कुछ सुनाई नहीं दिया — माइक क
 msgid "Discard dictation"
 msgstr "डिक्टेशन खारिज करें"
 
-#: src/features/settings/sections/dictation-section.tsx:87
+#: src/features/settings/sections/dictation-section.tsx:116
 msgid "Discard the current draft and return to idle. Click the binding to change it."
 msgstr "मौजूदा ड्राफ़्ट हटाकर निष्क्रिय स्थिति में लौटें। बदलने के लिए शॉर्टकट पर क्लिक करें।"
 
@@ -915,7 +919,7 @@ msgstr "इंजन"
 msgid "Enter Lune Voice"
 msgstr "Lune Voice खोलें"
 
-#: src/features/settings/sections/dictation-section.tsx:155
+#: src/features/settings/sections/dictation-section.tsx:210
 msgid "Evens out the microphone level before transcription. Helps quiet mics and noisy rooms."
 msgstr "ट्रांसक्रिप्शन से पहले माइक्रोफ़ोन का स्तर संतुलित करता है। धीमे माइक और शोर वाले कमरों में मदद करता है।"
 
@@ -1125,7 +1129,7 @@ msgstr "इतिहास हमेशा के लिए रखा जात�
 msgid "History retention"
 msgstr "इतिहास कब तक रखें"
 
-#: src/features/settings/sections/dictation-section.tsx:124
+#: src/features/settings/sections/dictation-section.tsx:179
 msgid "Hold is unavailable right now, so the shortcut toggles recording instead. Grant keyboard access to use Hold."
 msgstr "दबाए रखना अभी उपलब्ध नहीं है, इसलिए शॉर्टकट रिकॉर्डिंग को चालू और बंद करता है। दबाए रखने के लिए कीबोर्ड एक्सेस दें।"
 
@@ -1136,6 +1140,10 @@ msgstr "हॉटकी दबाए रखें और बोलें — आ
 #: src/features/settings/data/settings-data.ts:100
 msgid "Hold the hotkey while speaking, release to stop. Better for quick bursts."
 msgstr "बोलते समय हॉटकी दबाए रखें और रोकने के लिए छोड़ दें। छोटे वाक्यों के लिए बेहतर।"
+
+#: src/features/settings/sections/dictation-section.tsx:128
+msgid "Hold the shortcut to dictate. Double-tap it to keep recording hands-free, then tap once to stop."
+msgstr "डिक्टेशन के लिए शॉर्टकट दबाए रखें। हाथ हटाकर रिकॉर्डिंग जारी रखने के लिए इसे दो बार जल्दी दबाएँ, फिर रोकने के लिए एक बार दबाएँ।"
 
 #: src/features/settings/data/settings-data.ts:99
 msgid "Hold while speaking"
@@ -1391,9 +1399,9 @@ msgstr "मध्यम"
 msgid "meeting header"
 msgstr "बैठक शीर्षक"
 
-#: src/features/settings/sections/dictation-section.tsx:134
-#: src/features/settings/sections/dictation-section.tsx:139
-#: src/features/settings/sections/dictation-section.tsx:145
+#: src/features/settings/sections/dictation-section.tsx:189
+#: src/features/settings/sections/dictation-section.tsx:194
+#: src/features/settings/sections/dictation-section.tsx:200
 #: src/features/welcome/components/ready-checks.tsx:90
 msgid "Microphone"
 msgstr "माइक्रोफ़ोन"
@@ -1640,6 +1648,10 @@ msgstr "OpenAI-संगत API"
 msgid "Optional"
 msgstr "वैकल्पिक"
 
+#: src/features/settings/components/key-capture-input.tsx:63
+msgid "Or pick a key that types nothing:"
+msgstr "या ऐसी कुंजी चुनें जो कुछ टाइप नहीं करती:"
+
 #: src/components/feedback/help-feedback-dialog.tsx:69
 msgid "or send directly"
 msgstr "या सीधे भेजें"
@@ -1762,11 +1774,11 @@ msgstr "वह पूर्वनिर्धारित कोना या �
 msgid "Press"
 msgstr "डिक्टेशन शुरू करने के लिए"
 
-#: src/features/settings/components/key-capture-input.tsx:171
+#: src/features/settings/components/key-capture-input.tsx:241
 msgid "Press keys to set hotkey. Hold Escape to cancel, or click again to keep the current one"
 msgstr "हॉटकी सेट करने के लिए कुंजियाँ दबाएँ। रद्द करने के लिए Esc दबाए रखें, या मौजूदा रखने के लिए फिर से क्लिक करें"
 
-#: src/features/settings/components/key-capture-input.tsx:189
+#: src/features/settings/components/key-capture-input.tsx:259
 msgid "Press keys…"
 msgstr "कुंजियाँ दबाएँ…"
 
@@ -1774,7 +1786,7 @@ msgstr "कुंजियाँ दबाएँ…"
 msgid "Press the hotkey to start, press again to stop. Easiest for longer dictations."
 msgstr "शुरू करने के लिए हॉटकी दबाएँ, रोकने के लिए फिर दबाएँ। लंबे डिक्टेशन के लिए सबसे आसान।"
 
-#: src/features/settings/components/key-capture-input.tsx:198
+#: src/features/settings/components/key-capture-input.tsx:268
 msgid "Press your combo — hold Esc or click away to cancel"
 msgstr "अपना संयोजन दबाएँ — रद्द करने के लिए Esc दबाए रखें या बाहर क्लिक करें"
 
@@ -1839,8 +1851,8 @@ msgstr "तैयार"
 msgid "Recent sessions"
 msgstr "हाल के सत्र"
 
-#: src/features/settings/sections/dictation-section.tsx:96
-#: src/features/settings/sections/dictation-section.tsx:102
+#: src/features/settings/sections/dictation-section.tsx:125
+#: src/features/settings/sections/dictation-section.tsx:135
 msgid "Recording mode"
 msgstr "रिकॉर्डिंग मोड"
 
@@ -2068,7 +2080,7 @@ msgstr "सेटिंग्स"
 msgid "Settings sections"
 msgstr "सेटिंग्स अनुभाग"
 
-#: src/features/settings/sections/dictation-section.tsx:71
+#: src/features/settings/sections/dictation-section.tsx:99
 #: src/features/styles/components/style-hero.tsx:25
 msgid "Shortcuts"
 msgstr "शॉर्टकट"
@@ -2101,7 +2113,7 @@ msgstr "एकल अंक भी"
 msgid "Single digits too (\"two things\" → \"2 things\")"
 msgstr "एकल अंक भी (\"two things\" → \"2 things\")"
 
-#: src/features/settings/components/hotkey-utils.ts:180
+#: src/features/settings/components/hotkey-utils.ts:254
 msgid "Single letter keys require at least one modifier (Ctrl, Shift, Alt, or Meta)."
 msgstr "एकल अक्षर वाली कुंजियों के लिए कम से कम एक मॉडिफ़ायर चाहिए (Ctrl, Shift, Alt या Meta)।"
 
@@ -2192,11 +2204,11 @@ msgstr "डिक्टेशन शुरू करें"
 msgid "Start minimized"
 msgstr "मिनिमाइज़ होकर शुरू करें"
 
-#: src/features/settings/sections/dictation-section.tsx:76
+#: src/features/settings/sections/dictation-section.tsx:104
 msgid "Start or stop recording"
 msgstr "रिकॉर्डिंग शुरू या बंद करें"
 
-#: src/features/settings/sections/dictation-section.tsx:72
+#: src/features/settings/sections/dictation-section.tsx:100
 msgid "Start, stop, and cancel dictation without leaving your work."
 msgstr "अपना काम छोड़े बिना डिक्टेशन शुरू करें, रोकें और रद्द करें।"
 
@@ -2265,9 +2277,13 @@ msgstr "लाइट थीम पर जाएँ"
 msgid "System"
 msgstr "सिस्टम"
 
-#: src/features/settings/sections/dictation-section.tsx:57
+#: src/features/settings/sections/dictation-section.tsx:85
 msgid "System default"
 msgstr "सिस्टम डिफ़ॉल्ट"
+
+#: src/features/settings/sections/dictation-section.tsx:168
+msgid "Tapping Super also opens your desktop's launcher. Turn that off in your desktop's settings, or add another modifier."
+msgstr "Super दबाने से आपके डेस्कटॉप का लॉन्चर भी खुलता है। इसे डेस्कटॉप की सेटिंग में बंद करें या एक और मॉडिफ़ायर जोड़ें।"
 
 #: src/features/dictionary/components/dictionary-table.tsx:189
 msgid "Teach Lune Voice your words"
@@ -2305,7 +2321,7 @@ msgstr "वह भाषा जो आप बोलते हैं। Parakeet 
 msgid "The last dictation failed. Retry reloads the speech engine."
 msgstr "पिछला डिक्टेशन विफल हो गया। दोबारा कोशिश करने पर स्पीच इंजन फिर से लोड होगा।"
 
-#: src/features/settings/sections/dictation-section.tsx:77
+#: src/features/settings/sections/dictation-section.tsx:105
 msgid "The main shortcut used for voice typing. Click the binding to change it."
 msgstr "वॉइस टाइपिंग के लिए मुख्य शॉर्टकट। बदलने के लिए शॉर्टकट पर क्लिक करें।"
 
@@ -2367,11 +2383,11 @@ msgstr "दबाएँ"
 msgid "Today"
 msgstr "आज"
 
-#: src/features/settings/sections/dictation-section.tsx:114
+#: src/features/settings/sections/dictation-section.tsx:147
 msgid "Toggle and cancel are bound to the same key combo. One will override the other."
 msgstr "टॉगल और रद्द, दोनों एक ही कुंजी संयोजन पर सेट हैं। एक, दूसरे को निष्क्रिय कर देगा।"
 
-#: src/features/settings/sections/dictation-section.tsx:97
+#: src/features/settings/sections/dictation-section.tsx:129
 msgid "Toggle is easiest for longer dictation. Hold is better for quick bursts."
 msgstr "लंबे डिक्टेशन के लिए टॉगल सबसे आसान है। छोटे वाक्यों के लिए दबाए रखना बेहतर है।"
 
@@ -2510,6 +2526,10 @@ msgstr "GPU त्वरण का उपयोग करें"
 msgid "Use hardware acceleration"
 msgstr "हार्डवेयर त्वरण का उपयोग करें"
 
+#: src/features/settings/components/hotkey-utils.ts:264
+msgid "Use only one side of each modifier."
+msgstr "हर मॉडिफ़ायर की केवल एक तरफ़ की कुंजी इस्तेमाल करें।"
+
 #: src/features/styles/components/style-preset-card.tsx:47
 msgid "Use the {name} style"
 msgstr "{name} शैली का उपयोग करें"
@@ -2605,7 +2625,7 @@ msgstr "डिक्टेशन के दौरान संकेतक क�
 msgid "Where the pill sits on screen. Dragging it overrides the preset until you reset."
 msgstr "संकेतक स्क्रीन पर कहाँ रहता है। उसे खींचने पर पूर्वनिर्धारित स्थिति तब तक हट जाती है जब तक आप रीसेट न करें।"
 
-#: src/features/settings/sections/dictation-section.tsx:140
+#: src/features/settings/sections/dictation-section.tsx:195
 msgid "Which input device dictation captures from. Changes apply right away."
 msgstr "डिक्टेशन किस इनपुट डिवाइस से आवाज़ लेता है। बदलाव तुरंत लागू होते हैं।"
 
@@ -2681,6 +2701,10 @@ msgstr "आपके पास नवीनतम संस्करण है"
 #: src/features/settings/components/openai-fields.tsx:50
 msgid "Your API key. Leave it blank to keep the saved key — or if the endpoint runs on your own machine or network and needs none."
 msgstr "आपकी API कुंजी। सहेजी गई कुंजी बनाए रखने के लिए इसे खाली छोड़ें — या तब भी, जब एंडपॉइंट आपकी अपनी मशीन या नेटवर्क पर चलता हो और उसे कोई कुंजी न चाहिए।"
+
+#: src/features/settings/sections/dictation-section.tsx:157
+msgid "Your desktop also uses this shortcut for {clashingShortcuts}. Both will run when you press it."
+msgstr "आपका डेस्कटॉप भी इस शॉर्टकट का इस्तेमाल {clashingShortcuts} के लिए करता है। इसे दबाने पर दोनों चलेंगे।"
 
 #: src/features/shell/config/navigation.ts:55
 msgid "Your dictation at a glance"

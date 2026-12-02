@@ -22,7 +22,7 @@ msgstr "— 可随时在“设置 › 听写”中更改。"
 msgid "“{0}” will stop expanding. The template text is not recoverable."
 msgstr "“{0}”将不再展开。模板文本无法恢复。"
 
-#: src/features/settings/components/hotkey-utils.ts:184
+#: src/features/settings/components/hotkey-utils.ts:268
 msgid "\"{triggerKey}\" isn't supported as a hotkey."
 msgstr "“{triggerKey}”不支持用作快捷键。"
 
@@ -83,9 +83,13 @@ msgstr "{mins, plural, other {# 分钟前}}"
 msgid "{page} / {totalPages}"
 msgstr "{page} / {totalPages}"
 
-#: src/features/settings/sections/dictation-section.tsx:64
+#: src/features/settings/sections/dictation-section.tsx:92
 msgid "{saved} (unavailable)"
 msgstr "{saved}（不可用）"
+
+#: src/features/settings/components/hotkey-utils.ts:259
+msgid "{shown} on its own is part of too many shortcuts. Use the right-hand key or add another modifier."
+msgstr "单独使用 {shown} 会与太多快捷键冲突。请改用右侧的键，或再加一个修饰键。"
 
 #: src/features/overview/overview-page.tsx:121
 msgid "{todayMinutes} min today"
@@ -159,8 +163,8 @@ msgstr "已启用"
 msgid "Active style"
 msgstr "当前风格"
 
-#: src/features/settings/sections/dictation-section.tsx:154
-#: src/features/settings/sections/dictation-section.tsx:160
+#: src/features/settings/sections/dictation-section.tsx:209
+#: src/features/settings/sections/dictation-section.tsx:215
 msgid "Adaptive gain control"
 msgstr "自适应增益控制"
 
@@ -400,7 +404,7 @@ msgstr "内置"
 msgid "Cancel"
 msgstr "取消"
 
-#: src/features/settings/sections/dictation-section.tsx:86
+#: src/features/settings/sections/dictation-section.tsx:115
 msgid "Cancel current recording"
 msgstr "取消当前录音"
 
@@ -430,7 +434,7 @@ msgstr "大写"
 msgid "Capture by voice"
 msgstr "语音录入"
 
-#: src/features/settings/sections/dictation-section.tsx:135
+#: src/features/settings/sections/dictation-section.tsx:190
 msgid "Capture device and how recording detects when you speak."
 msgstr "采集设备，以及录音时如何检测你在说话。"
 
@@ -536,7 +540,7 @@ msgstr "代码与开发者沟通"
 msgid "Collapse sidebar"
 msgstr "折叠侧边栏"
 
-#: src/features/settings/components/hotkey-utils.ts:173
+#: src/features/settings/components/hotkey-utils.ts:247
 msgid "Combo must include a non-modifier key."
 msgstr "组合键必须包含一个非修饰键。"
 
@@ -656,7 +660,7 @@ msgstr "Ctrl+Space"
 msgid "Cue volume"
 msgstr "提示音音量"
 
-#: src/features/settings/components/key-capture-input.tsx:172
+#: src/features/settings/components/key-capture-input.tsx:242
 msgid "Current binding: {value}. Click to change."
 msgstr "当前绑定：{value}。点击可更改。"
 
@@ -773,7 +777,7 @@ msgstr "没有听到任何内容 — 请靠近麦克风一点再试。"
 msgid "Discard dictation"
 msgstr "放弃听写"
 
-#: src/features/settings/sections/dictation-section.tsx:87
+#: src/features/settings/sections/dictation-section.tsx:116
 msgid "Discard the current draft and return to idle. Click the binding to change it."
 msgstr "放弃当前草稿并返回空闲状态。点击按键绑定即可更改。"
 
@@ -915,7 +919,7 @@ msgstr "引擎"
 msgid "Enter Lune Voice"
 msgstr "进入 Lune Voice"
 
-#: src/features/settings/sections/dictation-section.tsx:155
+#: src/features/settings/sections/dictation-section.tsx:210
 msgid "Evens out the microphone level before transcription. Helps quiet mics and noisy rooms."
 msgstr "在转写前均衡麦克风音量。适用于音量小的麦克风和嘈杂的房间。"
 
@@ -1125,7 +1129,7 @@ msgstr "历史记录永久保留"
 msgid "History retention"
 msgstr "历史记录保留时长"
 
-#: src/features/settings/sections/dictation-section.tsx:124
+#: src/features/settings/sections/dictation-section.tsx:179
 msgid "Hold is unavailable right now, so the shortcut toggles recording instead. Grant keyboard access to use Hold."
 msgstr "按住模式当前不可用，因此快捷键改为切换录音。授予键盘访问权限即可使用按住模式。"
 
@@ -1136,6 +1140,10 @@ msgstr "按住快捷键说话，文字会输入到光标所在的位置。"
 #: src/features/settings/data/settings-data.ts:100
 msgid "Hold the hotkey while speaking, release to stop. Better for quick bursts."
 msgstr "说话时按住快捷键，松开即停止。适合简短的语句。"
+
+#: src/features/settings/sections/dictation-section.tsx:128
+msgid "Hold the shortcut to dictate. Double-tap it to keep recording hands-free, then tap once to stop."
+msgstr "按住快捷键进行听写。快速按两次可松手继续录音，再按一次停止。"
 
 #: src/features/settings/data/settings-data.ts:99
 msgid "Hold while speaking"
@@ -1391,9 +1399,9 @@ msgstr "中"
 msgid "meeting header"
 msgstr "会议抬头"
 
-#: src/features/settings/sections/dictation-section.tsx:134
-#: src/features/settings/sections/dictation-section.tsx:139
-#: src/features/settings/sections/dictation-section.tsx:145
+#: src/features/settings/sections/dictation-section.tsx:189
+#: src/features/settings/sections/dictation-section.tsx:194
+#: src/features/settings/sections/dictation-section.tsx:200
 #: src/features/welcome/components/ready-checks.tsx:90
 msgid "Microphone"
 msgstr "麦克风"
@@ -1640,6 +1648,10 @@ msgstr "OpenAI 兼容 API"
 msgid "Optional"
 msgstr "可选"
 
+#: src/features/settings/components/key-capture-input.tsx:63
+msgid "Or pick a key that types nothing:"
+msgstr "或选择一个不会输入任何内容的键："
+
 #: src/components/feedback/help-feedback-dialog.tsx:69
 msgid "or send directly"
 msgstr "或直接发送"
@@ -1762,11 +1774,11 @@ msgstr "指示器起始的预设边角或边缘。"
 msgid "Press"
 msgstr "按"
 
-#: src/features/settings/components/key-capture-input.tsx:171
+#: src/features/settings/components/key-capture-input.tsx:241
 msgid "Press keys to set hotkey. Hold Escape to cancel, or click again to keep the current one"
 msgstr "按键以设置快捷键。长按 Esc 取消，或再次点击以保留当前设置"
 
-#: src/features/settings/components/key-capture-input.tsx:189
+#: src/features/settings/components/key-capture-input.tsx:259
 msgid "Press keys…"
 msgstr "请按键…"
 
@@ -1774,7 +1786,7 @@ msgstr "请按键…"
 msgid "Press the hotkey to start, press again to stop. Easiest for longer dictations."
 msgstr "按快捷键开始，再按一次停止。长篇听写最省事。"
 
-#: src/features/settings/components/key-capture-input.tsx:198
+#: src/features/settings/components/key-capture-input.tsx:268
 msgid "Press your combo — hold Esc or click away to cancel"
 msgstr "按下你的组合键——长按 Esc 或点击别处取消"
 
@@ -1839,8 +1851,8 @@ msgstr "就绪"
 msgid "Recent sessions"
 msgstr "最近会话"
 
-#: src/features/settings/sections/dictation-section.tsx:96
-#: src/features/settings/sections/dictation-section.tsx:102
+#: src/features/settings/sections/dictation-section.tsx:125
+#: src/features/settings/sections/dictation-section.tsx:135
 msgid "Recording mode"
 msgstr "录音模式"
 
@@ -2068,7 +2080,7 @@ msgstr "设置"
 msgid "Settings sections"
 msgstr "设置分区"
 
-#: src/features/settings/sections/dictation-section.tsx:71
+#: src/features/settings/sections/dictation-section.tsx:99
 #: src/features/styles/components/style-hero.tsx:25
 msgid "Shortcuts"
 msgstr "快捷键"
@@ -2101,7 +2113,7 @@ msgstr "单个数字也转换"
 msgid "Single digits too (\"two things\" → \"2 things\")"
 msgstr "单个数字也转换（“two things”→“2 things”）"
 
-#: src/features/settings/components/hotkey-utils.ts:180
+#: src/features/settings/components/hotkey-utils.ts:254
 msgid "Single letter keys require at least one modifier (Ctrl, Shift, Alt, or Meta)."
 msgstr "单字母键至少需要一个修饰键（Ctrl、Shift、Alt 或 Meta）。"
 
@@ -2192,11 +2204,11 @@ msgstr "开始听写"
 msgid "Start minimized"
 msgstr "最小化启动"
 
-#: src/features/settings/sections/dictation-section.tsx:76
+#: src/features/settings/sections/dictation-section.tsx:104
 msgid "Start or stop recording"
 msgstr "开始或停止录音"
 
-#: src/features/settings/sections/dictation-section.tsx:72
+#: src/features/settings/sections/dictation-section.tsx:100
 msgid "Start, stop, and cancel dictation without leaving your work."
 msgstr "无需离开当前工作即可开始、停止和取消听写。"
 
@@ -2265,9 +2277,13 @@ msgstr "切换到浅色主题"
 msgid "System"
 msgstr "系统"
 
-#: src/features/settings/sections/dictation-section.tsx:57
+#: src/features/settings/sections/dictation-section.tsx:85
 msgid "System default"
 msgstr "系统默认"
+
+#: src/features/settings/sections/dictation-section.tsx:168
+msgid "Tapping Super also opens your desktop's launcher. Turn that off in your desktop's settings, or add another modifier."
+msgstr "按下 Super 键还会打开桌面的启动器。请在桌面设置中关闭它，或再加一个修饰键。"
 
 #: src/features/dictionary/components/dictionary-table.tsx:189
 msgid "Teach Lune Voice your words"
@@ -2305,7 +2321,7 @@ msgstr "你所说的语言。使用 Parakeet 时必须设置。"
 msgid "The last dictation failed. Retry reloads the speech engine."
 msgstr "上次听写失败。点击“重试”将重新加载语音引擎。"
 
-#: src/features/settings/sections/dictation-section.tsx:77
+#: src/features/settings/sections/dictation-section.tsx:105
 msgid "The main shortcut used for voice typing. Click the binding to change it."
 msgstr "用于语音输入的主快捷键。点击按键绑定即可更改。"
 
@@ -2367,11 +2383,11 @@ msgstr "开始听写"
 msgid "Today"
 msgstr "今天"
 
-#: src/features/settings/sections/dictation-section.tsx:114
+#: src/features/settings/sections/dictation-section.tsx:147
 msgid "Toggle and cancel are bound to the same key combo. One will override the other."
 msgstr "切换和取消绑定到了同一组合键，其中一个会覆盖另一个。"
 
-#: src/features/settings/sections/dictation-section.tsx:97
+#: src/features/settings/sections/dictation-section.tsx:129
 msgid "Toggle is easiest for longer dictation. Hold is better for quick bursts."
 msgstr "较长的听写用切换模式最省事；简短语句用按住模式更合适。"
 
@@ -2510,6 +2526,10 @@ msgstr "使用 GPU 加速"
 msgid "Use hardware acceleration"
 msgstr "使用硬件加速"
 
+#: src/features/settings/components/hotkey-utils.ts:264
+msgid "Use only one side of each modifier."
+msgstr "每个修饰键只能使用一侧。"
+
 #: src/features/styles/components/style-preset-card.tsx:47
 msgid "Use the {name} style"
 msgstr "使用“{name}”风格"
@@ -2605,7 +2625,7 @@ msgstr "听写时指示器何时出现。"
 msgid "Where the pill sits on screen. Dragging it overrides the preset until you reset."
 msgstr "指示器在屏幕上的位置。拖动它会覆盖预设位置，直到你重置为止。"
 
-#: src/features/settings/sections/dictation-section.tsx:140
+#: src/features/settings/sections/dictation-section.tsx:195
 msgid "Which input device dictation captures from. Changes apply right away."
 msgstr "听写从哪个输入设备采集。更改会立即生效。"
 
@@ -2681,6 +2701,10 @@ msgstr "已是最新版本"
 #: src/features/settings/components/openai-fields.tsx:50
 msgid "Your API key. Leave it blank to keep the saved key — or if the endpoint runs on your own machine or network and needs none."
 msgstr "你的 API 密钥。留空可沿用已保存的密钥 — 或者当端点运行在你自己的机器或网络上、无需密钥时也可留空。"
+
+#: src/features/settings/sections/dictation-section.tsx:157
+msgid "Your desktop also uses this shortcut for {clashingShortcuts}. Both will run when you press it."
+msgstr "你的桌面也把这个快捷键用于 {clashingShortcuts}。按下时两者都会执行。"
 
 #: src/features/shell/config/navigation.ts:55
 msgid "Your dictation at a glance"
