@@ -152,6 +152,11 @@ export interface BackendClient {
    * fallback shortcut is in charge, and it can only toggle.
    */
   holdToTalkAvailable(): Promise<boolean>;
+  /**
+   * Stop the running hotkey from starting a dictation while a new binding is
+   * recorded. A pause lapses after 15 s, so renew it while recording.
+   */
+  pauseHotkeys(paused: boolean): Promise<void>;
   /** Input devices the machine reports, for the setup readiness check. */
   listAudioInputDevices(): Promise<string[]>;
   /**

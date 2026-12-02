@@ -656,7 +656,7 @@ msgstr "Ctrl+Space"
 msgid "Cue volume"
 msgstr "Signaltonlautstärke"
 
-#: src/features/settings/components/key-capture-input.tsx:155
+#: src/features/settings/components/key-capture-input.tsx:172
 msgid "Current binding: {value}. Click to change."
 msgstr "Aktuelle Belegung: {value}. Zum Ändern klicken."
 
@@ -1762,11 +1762,11 @@ msgstr "Voreingestellte Ecke oder Kante, an der die Anzeige anfangs erscheint."
 msgid "Press"
 msgstr "Drücken Sie"
 
-#: src/features/settings/components/key-capture-input.tsx:154
+#: src/features/settings/components/key-capture-input.tsx:171
 msgid "Press keys to set hotkey. Hold Escape to cancel, or click again to keep the current one"
 msgstr "Tasten drücken, um das Tastenkürzel festzulegen. Esc gedrückt halten zum Abbrechen oder erneut klicken, um das aktuelle zu behalten"
 
-#: src/features/settings/components/key-capture-input.tsx:172
+#: src/features/settings/components/key-capture-input.tsx:189
 msgid "Press keys…"
 msgstr "Tasten drücken…"
 
@@ -1774,7 +1774,7 @@ msgstr "Tasten drücken…"
 msgid "Press the hotkey to start, press again to stop. Easiest for longer dictations."
 msgstr "Tastenkürzel zum Starten drücken, erneut zum Beenden. Am einfachsten für längere Diktate."
 
-#: src/features/settings/components/key-capture-input.tsx:181
+#: src/features/settings/components/key-capture-input.tsx:198
 msgid "Press your combo — hold Esc or click away to cancel"
 msgstr "Ihre Kombination drücken — Esc halten oder danebenklicken zum Abbrechen"
 

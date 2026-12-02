@@ -17,6 +17,18 @@ import './app.css';
 initTheme();
 watchSystemTheme();
 
+// Mouse 4/5 are Back/Forward in a webview, and they can be the dictation
+// hotkey. Neither may navigate the app.
+for (const type of ['mousedown', 'mouseup', 'auxclick'] as const) {
+  window.addEventListener(
+    type,
+    (event) => {
+      if (event.button === 3 || event.button === 4) event.preventDefault();
+    },
+    { capture: true },
+  );
+}
+
 const router = createRouter({
   routeTree,
   defaultPendingComponent: () => (

@@ -656,7 +656,7 @@ msgstr "Ctrl+Space"
 msgid "Cue volume"
 msgstr "Громкость сигналов"
 
-#: src/features/settings/components/key-capture-input.tsx:155
+#: src/features/settings/components/key-capture-input.tsx:172
 msgid "Current binding: {value}. Click to change."
 msgstr "Текущее сочетание: {value}. Нажмите, чтобы изменить."
 
@@ -1762,11 +1762,11 @@ msgstr "Угол или край экрана, в котором изначал�
 msgid "Press"
 msgstr "Нажмите"
 
-#: src/features/settings/components/key-capture-input.tsx:154
+#: src/features/settings/components/key-capture-input.tsx:171
 msgid "Press keys to set hotkey. Hold Escape to cancel, or click again to keep the current one"
 msgstr "Нажмите клавиши, чтобы задать сочетание. Удерживайте Esc для отмены или нажмите ещё раз, чтобы оставить текущее"
 
-#: src/features/settings/components/key-capture-input.tsx:172
+#: src/features/settings/components/key-capture-input.tsx:189
 msgid "Press keys…"
 msgstr "Нажмите клавиши…"
 
@@ -1774,7 +1774,7 @@ msgstr "Нажмите клавиши…"
 msgid "Press the hotkey to start, press again to stop. Easiest for longer dictations."
 msgstr "Нажмите сочетание, чтобы начать, и ещё раз — чтобы остановить. Удобнее всего для длинных диктовок."
 
-#: src/features/settings/components/key-capture-input.tsx:181
+#: src/features/settings/components/key-capture-input.tsx:198
 msgid "Press your combo — hold Esc or click away to cancel"
 msgstr "Нажмите своё сочетание — удерживайте Esc или щёлкните мимо, чтобы отменить"
 

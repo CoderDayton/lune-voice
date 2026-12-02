@@ -217,6 +217,7 @@ fn feed(vk: Vk, pressed: bool) -> bool {
             state.generation = generation;
         }
 
+        state.machine.paused = state.sink.is_paused();
         let decision = state.machine.handle(vk, pressed);
         if let Some(action) = decision.action {
             state.sink.emit(action);

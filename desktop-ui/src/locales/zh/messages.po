@@ -656,7 +656,7 @@ msgstr "Ctrl+Space"
 msgid "Cue volume"
 msgstr "提示音音量"
 
-#: src/features/settings/components/key-capture-input.tsx:155
+#: src/features/settings/components/key-capture-input.tsx:172
 msgid "Current binding: {value}. Click to change."
 msgstr "当前绑定：{value}。点击可更改。"
 
@@ -1762,11 +1762,11 @@ msgstr "指示器起始的预设边角或边缘。"
 msgid "Press"
 msgstr "按"
 
-#: src/features/settings/components/key-capture-input.tsx:154
+#: src/features/settings/components/key-capture-input.tsx:171
 msgid "Press keys to set hotkey. Hold Escape to cancel, or click again to keep the current one"
 msgstr "按键以设置快捷键。长按 Esc 取消，或再次点击以保留当前设置"
 
-#: src/features/settings/components/key-capture-input.tsx:172
+#: src/features/settings/components/key-capture-input.tsx:189
 msgid "Press keys…"
 msgstr "请按键…"
 
@@ -1774,7 +1774,7 @@ msgstr "请按键…"
 msgid "Press the hotkey to start, press again to stop. Easiest for longer dictations."
 msgstr "按快捷键开始，再按一次停止。长篇听写最省事。"
 
-#: src/features/settings/components/key-capture-input.tsx:181
+#: src/features/settings/components/key-capture-input.tsx:198
 msgid "Press your combo — hold Esc or click away to cancel"
 msgstr "按下你的组合键——长按 Esc 或点击别处取消"
 

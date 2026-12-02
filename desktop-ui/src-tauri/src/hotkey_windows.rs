@@ -228,6 +228,9 @@ pub(crate) struct WinHotkeyState {
     /// cancel already ended, and key repeat on the still-held trigger cannot
     /// restart one.
     hold_suppressed: bool,
+    /// Set while the settings page records a new binding. A trigger pressed
+    /// then reaches the desktop, so the recorder can see it.
+    pub(crate) paused: bool,
 }
 
 impl WinHotkeyState {
@@ -238,6 +241,7 @@ impl WinHotkeyState {
             hold_active: false,
             trigger_swallowed: false,
             hold_suppressed: false,
+            paused: false,
         }
     }
 
@@ -301,7 +305,7 @@ impl WinHotkeyState {
         let swallow = if vk == self.snap.main_trigger {
             if pressed {
                 if !was_trigger {
-                    self.trigger_swallowed = exact;
+                    self.trigger_swallowed = exact && !self.paused;
                 }
                 self.trigger_swallowed
             } else {
@@ -411,6 +415,21 @@ mod tests {
         assert!(
             !s.handle(VK_XBUTTON2, true).swallow,
             "an unbound button passes"
+        );
+    }
+
+    /// A trigger pressed while paused reaches the recorder, and its release
+    /// follows the press even when the pause has ended in between.
+    #[test]
+    fn a_paused_trigger_is_not_swallowed_on_press_or_release() {
+        let mut s = state(vec![], "mouse4", ActivationMode::Hold);
+        s.paused = true;
+        assert!(!s.handle(VK_XBUTTON1, true).swallow);
+        s.paused = false;
+        assert!(!s.handle(VK_XBUTTON1, false).swallow);
+        assert!(
+            s.handle(VK_XBUTTON1, true).swallow,
+            "swallowed again once unpaused"
         );
     }
 

@@ -3,17 +3,41 @@
 import type { MessageDescriptor } from '@lingui/core';
 import { Trans, useLingui } from '@lingui/react/macro';
 import { useEffect, useRef, useState } from 'react';
+import { backendClient } from '../../../lib/backend/client';
 import { cn } from '../../../lib/cn';
 import { buildCombo, buildMouseCombo, validateCombo } from './hotkey-utils';
 
 /** How long a bare Escape must be held before it aborts the capture. */
 const CANCEL_HOLD_MS = 600;
 
+/** Renewal interval for the hotkey pause, well inside its 15 s lifetime. */
+const PAUSE_RENEW_MS = 5_000;
+
 interface KeyCaptureInputProps {
   value: string;
   onChange: (combo: string) => void;
   className?: string;
   disabled?: boolean;
+}
+
+/** Keep the running hotkey from starting a dictation while `active`. */
+function useHotkeysPaused(active: boolean) {
+  useEffect(() => {
+    if (!active) return;
+
+    function pause(paused: boolean) {
+      backendClient.pauseHotkeys(paused).catch((e) => {
+        console.warn('[key-capture] could not pause the hotkey', e);
+      });
+    }
+
+    pause(true);
+    const renew = window.setInterval(() => pause(true), PAUSE_RENEW_MS);
+    return () => {
+      window.clearInterval(renew);
+      pause(false);
+    };
+  }, [active]);
 }
 
 export function KeyCaptureInput({
@@ -96,25 +120,18 @@ export function KeyCaptureInput({
       commit(combo);
     }
 
-    // A side button's release is the webview's Back; keep it from navigating.
-    function blockSideButton(event: MouseEvent) {
-      if (buildMouseCombo(event)) event.preventDefault();
-    }
-
     window.addEventListener('keydown', handleKeyDown, { capture: true });
     window.addEventListener('keyup', handleKeyUp, { capture: true });
     window.addEventListener('mousedown', handleMouseDown, { capture: true });
-    window.addEventListener('mouseup', blockSideButton, { capture: true });
-    window.addEventListener('auxclick', blockSideButton, { capture: true });
     return () => {
       clearHold();
       window.removeEventListener('keydown', handleKeyDown, { capture: true });
       window.removeEventListener('keyup', handleKeyUp, { capture: true });
       window.removeEventListener('mousedown', handleMouseDown, { capture: true });
-      window.removeEventListener('mouseup', blockSideButton, { capture: true });
-      window.removeEventListener('auxclick', blockSideButton, { capture: true });
     };
   }, [listening, onChange]);
+
+  useHotkeysPaused(listening);
 
   // Clicking anywhere outside the control abandons the capture — the pointer
   // equivalent of holding Escape.

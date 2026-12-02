@@ -656,7 +656,7 @@ msgstr "Ctrl+Space"
 msgid "Cue volume"
 msgstr "Volumen del aviso"
 
-#: src/features/settings/components/key-capture-input.tsx:155
+#: src/features/settings/components/key-capture-input.tsx:172
 msgid "Current binding: {value}. Click to change."
 msgstr "Asignación actual: {value}. Haz clic para cambiarla."
 
@@ -1762,11 +1762,11 @@ msgstr "Esquina o borde predefinido donde aparece el indicador."
 msgid "Press"
 msgstr "Pulsa"
 
-#: src/features/settings/components/key-capture-input.tsx:154
+#: src/features/settings/components/key-capture-input.tsx:171
 msgid "Press keys to set hotkey. Hold Escape to cancel, or click again to keep the current one"
 msgstr "Pulsa teclas para definir el atajo. Mantén Esc para cancelar, o haz clic de nuevo para conservar el actual"
 
-#: src/features/settings/components/key-capture-input.tsx:172
+#: src/features/settings/components/key-capture-input.tsx:189
 msgid "Press keys…"
 msgstr "Pulsa teclas…"
 
@@ -1774,7 +1774,7 @@ msgstr "Pulsa teclas…"
 msgid "Press the hotkey to start, press again to stop. Easiest for longer dictations."
 msgstr "Pulsa el atajo para empezar y otra vez para parar. Lo más cómodo para dictados largos."
 
-#: src/features/settings/components/key-capture-input.tsx:181
+#: src/features/settings/components/key-capture-input.tsx:198
 msgid "Press your combo — hold Esc or click away to cancel"
 msgstr "Pulsa tu combinación — mantén Esc o haz clic fuera para cancelar"
 

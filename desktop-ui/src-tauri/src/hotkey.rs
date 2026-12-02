@@ -15,8 +15,9 @@
 //! swallows only the combo it matched. Neither detail belongs in the caller,
 //! and neither can be expressed in the other's vocabulary.
 
-use std::sync::Arc;
-use std::sync::atomic::{AtomicU8, Ordering};
+use std::sync::atomic::{AtomicU8, AtomicU64, Ordering};
+use std::sync::{Arc, OnceLock};
+use std::time::{Duration, Instant};
 
 use tokio::sync::mpsc;
 use tracing::{info, warn};
@@ -100,11 +101,49 @@ impl HotkeyAction {
 pub struct HotkeySink {
     tx: mpsc::Sender<HotkeyAction>,
     deferred_stop: Arc<AtomicU8>,
+    /// `now_ms` deadline before which starting intents are dropped.
+    paused_until: Arc<AtomicU64>,
+}
+
+/// How long one `pause` lasts unless renewed. A deadline rather than a flag,
+/// so a webview that dies mid-recording cannot leave the hotkey off for good.
+pub const PAUSE_TTL: Duration = Duration::from_secs(15);
+
+/// Milliseconds on a process-local monotonic clock, for lock-free deadlines.
+fn now_ms() -> u64 {
+    static START: OnceLock<Instant> = OnceLock::new();
+    START.get_or_init(Instant::now).elapsed().as_millis() as u64
 }
 
 impl HotkeySink {
+    /// Drop starting intents for `PAUSE_TTL`, or stop doing so. Set while the
+    /// settings page records a new binding, which the old one must not start a
+    /// dictation from.
+    pub fn set_paused(&self, paused: bool) {
+        let until = if paused {
+            now_ms() + PAUSE_TTL.as_millis() as u64
+        } else {
+            0
+        };
+        self.paused_until.store(until, Ordering::Release);
+    }
+
+    pub fn is_paused(&self) -> bool {
+        now_ms() < self.paused_until.load(Ordering::Acquire)
+    }
+
     /// Publish an intent. Returns immediately, always.
+    ///
+    /// Only `Start`/`Toggle` respect a pause: a stop or cancel must still end a
+    /// dictation that was running when the pause began.
     pub fn emit(&self, action: HotkeyAction) {
+        if action.safety_code() == SAFETY_NONE && self.is_paused() {
+            info!(
+                ?action,
+                "hotkey paused while a binding is recorded; intent dropped"
+            );
+            return;
+        }
         info!(?action, "hotkey dispatched");
         match self.tx.try_send(action) {
             Ok(()) => {}
@@ -187,6 +226,7 @@ pub fn intent_channel() -> (HotkeySink, HotkeyIntents) {
         HotkeySink {
             tx,
             deferred_stop: Arc::clone(&deferred_stop),
+            paused_until: Arc::new(AtomicU64::new(0)),
         },
         HotkeyIntents { rx, deferred_stop },
     )
@@ -353,8 +393,17 @@ impl HotkeyController {
 
     /// Publish an action as if a hotkey had produced it.
     pub fn emit(&self, action: HotkeyAction) {
+        self.sink().emit(action);
+    }
+
+    /// See [`HotkeySink::set_paused`].
+    pub fn set_paused(&self, paused: bool) {
+        self.sink().set_paused(paused);
+    }
+
+    fn sink(&self) -> HotkeySink {
         let state = self.state.lock().unwrap_or_else(|e| e.into_inner());
-        state.sink.emit(action);
+        state.sink.clone()
     }
 
     /// Whether push-to-talk works right now.
@@ -425,6 +474,23 @@ mod tests {
         assert_eq!(cli_action(&args(&["lune-voice"])), None);
         assert_eq!(cli_action(&args(&["--toggle"])), None);
         assert_eq!(cli_action(&args(&["lune-voice", "--version"])), None);
+    }
+
+    /// While a binding is being recorded the old one must not start a
+    /// dictation, but a stop still has to end one already running.
+    #[test]
+    fn a_pause_drops_starts_but_lets_stops_through() {
+        let (sink, mut intents) = intent_channel();
+        sink.set_paused(true);
+        sink.emit(HotkeyAction::Start);
+        sink.emit(HotkeyAction::Toggle);
+        sink.emit(HotkeyAction::Stop);
+        assert_eq!(intents.rx.try_recv().ok(), Some(HotkeyAction::Stop));
+        assert!(intents.rx.try_recv().is_err());
+
+        sink.set_paused(false);
+        sink.emit(HotkeyAction::Start);
+        assert_eq!(intents.rx.try_recv().ok(), Some(HotkeyAction::Start));
     }
 
     /// Fill the channel without consuming anything, leaving the sink in the

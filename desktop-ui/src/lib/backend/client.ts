@@ -38,6 +38,10 @@ const tauriBackendClient: BackendClient = {
     return invoke<boolean>('hold_to_talk_available');
   },
 
+  pauseHotkeys(paused: boolean) {
+    return invoke<void>('pause_hotkeys', { paused });
+  },
+
   listAudioInputDevices() {
     return invoke<string[]>('list_audio_input_devices');
   },

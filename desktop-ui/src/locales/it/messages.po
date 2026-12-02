@@ -656,7 +656,7 @@ msgstr "Ctrl+Space"
 msgid "Cue volume"
 msgstr "Volume dei segnali"
 
-#: src/features/settings/components/key-capture-input.tsx:155
+#: src/features/settings/components/key-capture-input.tsx:172
 msgid "Current binding: {value}. Click to change."
 msgstr "Combinazione attuale: {value}. Fai clic per cambiarla."
 
@@ -1762,11 +1762,11 @@ msgstr "Angolo o bordo predefinito da cui parte l'indicatore."
 msgid "Press"
 msgstr "Premi"
 
-#: src/features/settings/components/key-capture-input.tsx:154
+#: src/features/settings/components/key-capture-input.tsx:171
 msgid "Press keys to set hotkey. Hold Escape to cancel, or click again to keep the current one"
 msgstr "Premi i tasti per impostare la scorciatoia. Tieni premuto Esc per annullare, o fai di nuovo clic per mantenere quella attuale"
 
-#: src/features/settings/components/key-capture-input.tsx:172
+#: src/features/settings/components/key-capture-input.tsx:189
 msgid "Press keys…"
 msgstr "Premi i tasti…"
 
@@ -1774,7 +1774,7 @@ msgstr "Premi i tasti…"
 msgid "Press the hotkey to start, press again to stop. Easiest for longer dictations."
 msgstr "Premi la scorciatoia per iniziare e di nuovo per fermarti. Il modo più semplice per dettature lunghe."
 
-#: src/features/settings/components/key-capture-input.tsx:181
+#: src/features/settings/components/key-capture-input.tsx:198
 msgid "Press your combo — hold Esc or click away to cancel"
 msgstr "Premi la tua combinazione — tieni premuto Esc o fai clic altrove per annullare"
 

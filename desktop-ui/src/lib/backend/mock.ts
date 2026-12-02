@@ -623,6 +623,8 @@ export const mockBackendClient: BackendClient = {
     return true;
   },
 
+  async pauseHotkeys() {},
+
   async listAudioInputDevices() {
     return ['Mock microphone'];
   },

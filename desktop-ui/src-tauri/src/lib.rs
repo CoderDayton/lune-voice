@@ -512,6 +512,7 @@ pub fn run() {
             commands::uinput_access_ready,
             commands::grant_uinput_access,
             commands::hold_to_talk_available,
+            commands::pause_hotkeys,
             commands::uinput_rule_installed,
             commands::remove_uinput_rule,
             commands::active_model_download,

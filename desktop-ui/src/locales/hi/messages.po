@@ -656,7 +656,7 @@ msgstr "Ctrl+Space"
 msgid "Cue volume"
 msgstr "ध्वनि संकेत वॉल्यूम"
 
-#: src/features/settings/components/key-capture-input.tsx:155
+#: src/features/settings/components/key-capture-input.tsx:172
 msgid "Current binding: {value}. Click to change."
 msgstr "मौजूदा शॉर्टकट: {value}। बदलने के लिए क्लिक करें।"
 
@@ -1762,11 +1762,11 @@ msgstr "वह पूर्वनिर्धारित कोना या �
 msgid "Press"
 msgstr "डिक्टेशन शुरू करने के लिए"
 
-#: src/features/settings/components/key-capture-input.tsx:154
+#: src/features/settings/components/key-capture-input.tsx:171
 msgid "Press keys to set hotkey. Hold Escape to cancel, or click again to keep the current one"
 msgstr "हॉटकी सेट करने के लिए कुंजियाँ दबाएँ। रद्द करने के लिए Esc दबाए रखें, या मौजूदा रखने के लिए फिर से क्लिक करें"
 
-#: src/features/settings/components/key-capture-input.tsx:172
+#: src/features/settings/components/key-capture-input.tsx:189
 msgid "Press keys…"
 msgstr "कुंजियाँ दबाएँ…"
 
@@ -1774,7 +1774,7 @@ msgstr "कुंजियाँ दबाएँ…"
 msgid "Press the hotkey to start, press again to stop. Easiest for longer dictations."
 msgstr "शुरू करने के लिए हॉटकी दबाएँ, रोकने के लिए फिर दबाएँ। लंबे डिक्टेशन के लिए सबसे आसान।"
 
-#: src/features/settings/components/key-capture-input.tsx:181
+#: src/features/settings/components/key-capture-input.tsx:198
 msgid "Press your combo — hold Esc or click away to cancel"
 msgstr "अपना संयोजन दबाएँ — रद्द करने के लिए Esc दबाए रखें या बाहर क्लिक करें"
 

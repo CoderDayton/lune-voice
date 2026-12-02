@@ -856,6 +856,23 @@ pub fn hold_to_talk_available(window: WebviewWindow) -> Result<bool, String> {
         .is_some_and(|controller| controller.hold_available()))
 }
 
+/// Stop the running hotkey from starting a dictation while the settings page
+/// records a new one. A pause lasts `hotkey::PAUSE_TTL`, so the recorder
+/// renews it while it listens.
+#[tauri::command]
+pub fn pause_hotkeys(window: WebviewWindow, paused: bool) -> Result<(), String> {
+    use tauri::Manager;
+
+    require_window_access(&window, &["main"])?;
+    if let Some(controller) = window
+        .app_handle()
+        .try_state::<std::sync::Arc<crate::hotkey::HotkeyController>>()
+    {
+        controller.set_paused(paused);
+    }
+    Ok(())
+}
+
 /// Install the udev rule that lets this user synthesise keystrokes.
 ///
 /// Raises a polkit prompt, hence `spawn_blocking`. Returns whether access works
